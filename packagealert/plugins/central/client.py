@@ -133,6 +133,61 @@ class ReportResult:
         return self.ok
 
 
+# pa-central's AlertSeverity enum (backend/app/models/__init__.py) is closed:
+# any other value fails schema validation with a 422, and the queued alert is
+# then rejected again on every outbox drain.
+_SERVER_ALERT_SEVERITIES = frozenset({"critical", "high", "medium", "warning", "low", "info"})
+
+_OSV_ALERT_SEVERITY: dict[str, str] = {
+    "CRITICAL": "critical",
+    "HIGH": "high",
+    "MEDIUM": "medium",
+    "MODERATE": "medium",
+    "LOW": "low",
+    "NONE": "info",
+}
+
+
+def alert_severity(advisory: Any) -> str:
+    """The pa-central severity for an OSV advisory.
+
+    A malicious advisory is always critical: OSV's MAL- records carry no
+    severity. An advisory with no severity, or one outside the OSV client's
+    vocabulary, is medium, pa-central's own default.
+    """
+    if advisory.is_malicious:
+        return "critical"
+    label = advisory.severity
+    if not isinstance(label, str):
+        return "medium"
+    return _OSV_ALERT_SEVERITY.get(label.strip().upper(), "medium")
+
+
+def repair_alert_severity(payload: Any) -> Any:
+    """Return an OSV alert *payload* with a severity pa-central accepts.
+
+    Payloads queued in the outbox before alert_severity() existed carry
+    "unknown" or "none". The payload no longer has the advisory, so a MAL-
+    advisory_id is critical and anything else goes through the OSV mapping.
+    A malicious advisory recorded under a GHSA id with a MAL- alias is not
+    recognisable here and is sent as medium. Any other payload is returned
+    unchanged.
+    """
+    if not isinstance(payload, dict) or payload.get("kind") != "osv":
+        return payload
+    severity = payload.get("severity")
+    if severity in _SERVER_ALERT_SEVERITIES:
+        return payload
+    advisory_id = payload.get("advisory_id")
+    if isinstance(advisory_id, str) and advisory_id.startswith("MAL-"):
+        repaired = "critical"
+    elif isinstance(severity, str):
+        repaired = _OSV_ALERT_SEVERITY.get(severity.strip().upper(), "medium")
+    else:
+        repaired = "medium"
+    return {**payload, "severity": repaired}
+
+
 def build_alert_payload(hostname: str, event: Any, result: Any) -> AlertPayload | None:
     from packagealert.models.risk import RiskReport
 
@@ -161,7 +216,7 @@ def build_alert_payload(hostname: str, event: Any, result: Any) -> AlertPayload 
         package_version=event.version,
         ecosystem=event.ecosystem,
         kind="osv",
-        severity=(advisory.severity or "unknown").lower(),
+        severity=alert_severity(advisory),
         advisory_id=advisory.id,
         summary=advisory.summary,
         project_path=str(event.project_path) if event.project_path else None,
@@ -307,6 +362,7 @@ class CentralClient:
         return await self.send_alert_payload(payload)
 
     async def send_alert_payload(self, payload: AlertPayload) -> ReportResult:
+        payload = repair_alert_severity(payload)
         try:
             r = await self._client.post(f"{self._base}/ingest/alerts", json=payload)
             r.raise_for_status()
