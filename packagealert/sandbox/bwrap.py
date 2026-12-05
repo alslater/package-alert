@@ -74,11 +74,11 @@ def build_cmd(
       bind whose dest is a hidden directory is mounted at each of those names too.
 
     - *ro_over_write* are bound read-only over the writable mounts: each existing path is
-      bound at every name a bound *write_dirs* entry or *writable_binds* destination shows it
-      under (that entry's own name joined with the path's place in its target). A path no
+      bound at every name a bound *write_dirs* or *write_files* entry or *writable_binds*
+      destination shows it under (that entry's own name joined with the path's place in its target). A path no
       writable mount shows is left alone, so this only ever makes writable paths read-only and
       never exposes anything (a checkout's ``.git``, a tool home's shared libraries). Those
-      over *write_dirs* come before the hidden directories' tmpfs and the *writable_binds*, so
+      over *write_dirs* and *write_files* come before the hidden directories' tmpfs and the *writable_binds*, so
       neither is undone by an overlay on an ancestor; those inside a writable bind's source
       come after that bind.
     """
@@ -172,17 +172,19 @@ def build_cmd(
         cmd += ["--bind", str(d), str(d)]
     # Single files bound writable in place (a pipx app's lock, for its trial): each must already
     # exist as a regular file, not a symlink, since bwrap would otherwise mount whatever it names.
+    bound_write_files: list[Path] = []
     for f in (write_files or []):
         if f.is_symlink() or not f.is_file():
             raise ValueError(f"a writable file must be an existing regular file: {f}")
         if not _inside_hidden(f, hidden_real):
             cmd += ["--bind", str(f), str(f)]
+            bound_write_files.append(f)
     # Never one inside a hidden directory: binding it would show what the tmpfs below hides.
     ro_paths = [p for p in (ro_over_write or []) if not _inside_hidden(p, hidden_real)]
     # Read-only over the writable directories before the hiding tmpfs and the writable binds, so
     # an overlay on a hidden directory's ancestor cannot show it again, and a credential snapshot
     # bound over a hidden directory stays in place.
-    for src, dest in _ro_over_write_locations(ro_paths, [(d, d) for d in bound_write_dirs]):
+    for src, dest in _ro_over_write_locations(ro_paths, [(d, d) for d in [*bound_write_dirs, *bound_write_files]]):
         cmd += ["--ro-bind", str(src), str(dest)]
     hide_at = _hide_locations(hidden_real, [*(home_ro_dirs or []), *bound_write_dirs])
     for p in hide_at:
