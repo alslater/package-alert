@@ -824,3 +824,111 @@ async def test_an_unexpected_fetch_failure_keeps_its_traceback(caplog, path, cal
     await client.aclose()
     [record] = caplog.records
     assert record.getMessage() == message and record.exc_info is not None
+
+
+# pa-central's AlertSeverity enum (backend/app/models/__init__.py). The server
+# rejects any other value with a 422, and the alert is then dropped.
+_SERVER_ALERT_SEVERITIES = {"critical", "high", "medium", "warning", "low", "info"}
+
+
+def test_malicious_advisory_without_severity_is_sent_as_critical():
+    """OSV's MAL- records carry no severity; the alert must still be accepted."""
+    from packagealert.plugins.central.client import build_alert_payload
+    result = OsvResult(
+        ecosystem="npm", package_name="true", version="0.0.4",
+        advisories=[OsvAdvisory(id="MAL-2026-10667", summary="Malicious code in true (npm)")],
+    )
+    payload = build_alert_payload("host", _event("true"), result)
+    assert payload is not None
+    assert payload["severity"] == "critical"
+
+
+def test_malicious_alias_is_sent_as_critical_whatever_its_own_severity():
+    from packagealert.plugins.central.client import alert_severity
+    adv = OsvAdvisory(id="GHSA-xxxx", summary="s", severity="LOW", aliases=["MAL-2026-1"])
+    assert alert_severity(adv) == "critical"
+
+
+@pytest.mark.parametrize(
+    ("severity", "expected"),
+    [
+        ("CRITICAL", "critical"),
+        ("HIGH", "high"),
+        ("MEDIUM", "medium"),
+        ("MODERATE", "medium"),
+        ("LOW", "low"),
+        ("NONE", "info"),
+        (None, "medium"),
+        ("", "medium"),
+        ("UNKNOWN", "medium"),
+        ("high", "high"),
+    ],
+)
+def test_osv_alert_severity_maps_onto_the_server_enum(severity, expected):
+    from packagealert.plugins.central.client import alert_severity
+    adv = OsvAdvisory(id="GHSA-xxxx", summary="s", severity=severity)
+    assert alert_severity(adv) == expected
+
+
+def test_every_osv_client_severity_is_accepted_by_the_server():
+    """Every label the OSV client can produce, and none, maps into the server's set."""
+    from packagealert.osv.client import _SEVERITY_RANK
+    from packagealert.plugins.central.client import alert_severity
+    for label in [*_SEVERITY_RANK, None]:
+        for adv_id in ("GHSA-xxxx", "MAL-2026-1"):
+            adv = OsvAdvisory(id=adv_id, summary="s", severity=label)
+            assert alert_severity(adv) in _SERVER_ALERT_SEVERITIES, (adv_id, label)
+
+
+def _stale_osv_payload(advisory_id: str, severity: Any) -> dict[str, Any]:
+    """An OSV alert payload as queued in the outbox before alert_severity()."""
+    return {
+        "hostname": "host", "package_name": "true", "package_version": "0.0.4",
+        "ecosystem": "npm", "kind": "osv", "severity": severity,
+        "advisory_id": advisory_id, "summary": "s", "project_path": None,
+        "occurred_at": "2026-10-17T10:00:00+00:00",
+    }
+
+
+@pytest.mark.parametrize(
+    ("advisory_id", "severity", "expected"),
+    [
+        ("MAL-2026-10667", "unknown", "critical"),
+        ("MAL-2026-10667", None, "critical"),
+        ("GHSA-xxxx", "unknown", "medium"),
+        ("GHSA-xxxx", "none", "info"),
+        ("GHSA-xxxx", None, "medium"),
+        ("GHSA-xxxx", "high", "high"),
+        ("GHSA-xxxx", "critical", "critical"),
+        ("GHSA-xxxx", " high ", "high"),
+        ("GHSA-xxxx", "HIGH", "high"),
+        ("MAL-2026-10667", " critical\n", "critical"),
+    ],
+)
+def test_repair_alert_severity_of_a_stale_payload(advisory_id, severity, expected):
+    from packagealert.plugins.central.client import repair_alert_severity
+    repaired = repair_alert_severity(_stale_osv_payload(advisory_id, severity))
+    assert repaired["severity"] == expected
+    assert repaired["severity"] in _SERVER_ALERT_SEVERITIES
+
+
+def test_repair_alert_severity_leaves_heuristic_payloads_alone():
+    from packagealert.plugins.central.client import repair_alert_severity
+    payload = {"kind": "heuristic", "severity": "warning", "risk_score": 60}
+    assert repair_alert_severity(payload) is payload
+
+
+@respx.mock
+async def test_queued_alert_with_a_stale_severity_is_sent_repaired():
+    """The outbox drain replays stored payloads through send_alert_payload()."""
+    from packagealert.plugins.central.client import CentralClient
+    route = respx.post("https://fleet.example.com/api/ingest/alerts").mock(
+        return_value=httpx.Response(201, json={"id": 1})
+    )
+    client = CentralClient(server_url="https://fleet.example.com", api_key="sk-test")
+    stale = json.loads(json.dumps(_stale_osv_payload("MAL-2026-10667", "unknown")))
+    outcome = await client.send_alert_payload(cast(AlertPayload, stale))
+    await client.aclose()
+    assert outcome.ok
+    body = json.loads(route.calls[0].request.content)
+    assert body["severity"] == "critical"
