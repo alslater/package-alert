@@ -74,6 +74,20 @@ def test_build_cmd_ro_over_write_comes_after_the_mount_that_shows_it(tmp_path: P
     assert _index(cmd, "--ro-bind", bound / ".git", dest / ".git") > _index(cmd, "--bind", bound, dest)
 
 
+@pytest.mark.parametrize("protected", ["file", "parent"])
+def test_ro_over_write_covers_a_writable_file(tmp_path: Path, protected: str) -> None:
+    """A single file bound writable (a pipx app's lock) that a repository reads, or that sits in a
+    directory it reads, is bound read-only over itself."""
+    work = tmp_path / "work"
+    work.mkdir()
+    lock = tmp_path / "venvs" / ".app.lock"
+    lock.parent.mkdir()
+    lock.write_text("")
+    ro = lock if protected == "file" else lock.parent
+    cmd = build_cmd(["true"], [work], write_files=[lock], ro_over_write=[ro])
+    assert _index(cmd, "--ro-bind", lock) > _index(cmd, "--bind", lock)
+
+
 def test_an_overlay_on_a_hidden_directorys_ancestor_does_not_show_it(tmp_path: Path) -> None:
     """write_dirs=[work], hidden work/uv/credentials, read-only work/uv (a .git file can name such
     a directory): the overlay comes before the hiding tmpfs, and before the credential snapshot

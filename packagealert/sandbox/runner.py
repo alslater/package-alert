@@ -51,7 +51,7 @@ from packagealert.parsers.process_args import (
     resolve_lockfile_dir,
 )
 from packagealert.safe_output import harden, make_console, redacted
-from packagealert.sandbox import dir_backup, isolation
+from packagealert.sandbox import cwd_repository, dir_backup, isolation
 from packagealert.sandbox.backend import InstallSnapshot, SandboxBackend
 from packagealert.sandbox.backends.registry import build_backend
 from packagealert.sandbox.bwrap import available as bwrap_available
@@ -181,6 +181,9 @@ class _Assembly:
     # The editable or local sources bound writable (sandbox_extra_write_paths()), resolved:
     # checked for repositories build code planted (repository_changes()).
     checkouts: list[Path] = field(default_factory=list)
+    # What git follows to find and configure the working directory's repository, when it is
+    # writable: bound read-only (its ends) and compared after the run (cwd_repository).
+    working: cwd_repository.WorkingRepository | None = None
 
 
 @dataclass
@@ -557,6 +560,7 @@ class SandboxRunner:
                 self._console.print("Aborting — rollback cannot be guaranteed without a backup.", style="dim")
                 return 1
         lock_snapshots = _snapshot_lock_files(ctx.lockfile_root, allow_external_lockfiles=allow_external_lockfiles)
+        lock_root = _lock_root(ctx.lockfile_root)
         npmrc_snapshot = _snapshot_npmrc(ctx.lockfile_root)
 
         def _snapshot_extra(p: Path) -> bool:
@@ -620,6 +624,7 @@ class SandboxRunner:
         # What a rollback may write below, as it is now: every snapshot root, backup target and
         # directory the command may write (a later snapshot root lies under one of these).
         state.guard.record(*_rollback_roots(snapshots), *(b.target for b in backups), *ctx.stable_dirs, cwd, *asm.write_dirs)
+        state.guard.pin(cwd)
         try:
             # Checked and bound in two steps; see _create_write_files() for that window.
             write_files = _create_write_files(ctx.write_files)
@@ -627,6 +632,22 @@ class SandboxRunner:
             _cleanup_writable_binds(asm.writable_binds)
             self._console.print(f"✗ {exc}", style="bold red", markup=False)
             return 1
+        def roll_back_planted() -> bool:
+            """Move aside any repository the command planted or changed, and roll the install
+            back; whether there was one."""
+            planted = repository_changes(repositories)
+            working_changed = cwd_repository.changes(asm.working) if asm.working is not None else []
+            if not (planted or working_changed):
+                return False
+            if planted:
+                self._report_planted_repositories(quarantine_repositories(planted), repositories)
+            if working_changed and asm.working is not None:
+                self._report_working_repository(cwd_repository.quarantine(asm.working, working_changed))
+            self._console.print("Rolling back the install.", style="bold red", markup=False)
+            _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console, root_before=lock_root)
+            _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard)
+            return True
+
         state.started = True
         try:
             result = subprocess.run(build_cmd(  # noqa: ASYNC221 — single-shot CLI command, this blocking call is the program's main work
@@ -641,15 +662,17 @@ class SandboxRunner:
                 ro_over_write=asm.ro_over_write,
                 write_files=write_files,
             ), check=False)
+        except BaseException:
+            # Interrupted (Ctrl-C) while the command ran: subprocess.run() has killed bwrap, and
+            # with it everything in the sandbox (--unshare-pid, --die-with-parent). A repository
+            # it planted is still moved aside before the interruption goes on.
+            roll_back_planted()
+            raise
         finally:
             _cleanup_writable_binds(asm.writable_binds)
         print()
 
-        if planted := repository_changes(repositories):
-            self._report_planted_repositories(quarantine_repositories(planted), repositories)
-            self._console.print("Rolling back the install.", style="bold red", markup=False)
-            _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console)
-            _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard)
+        if roll_back_planted():
             return 1
 
         for p, before in stable_before.items():
@@ -657,7 +680,7 @@ class SandboxRunner:
                 self._console.print(
                     f"✗ {p} is not the directory it was before the run (replaced, possibly with a link). "
                     "Rolling back; inspect it before running the command again.", style="bold red", markup=False)
-                _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console)
+                _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console, root_before=lock_root)
                 _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard)
                 return 1
 
@@ -672,11 +695,11 @@ class SandboxRunner:
                 ctx.lockfile_root, lock_snapshots, [], npmrc_snapshot=npmrc_snapshot,
                 allow_external_lockfiles=allow_external_lockfiles)
             if no_change:
-                _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console)
+                _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console, root_before=lock_root)
                 restore_ok = _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard)
                 return result.returncode if (scan_ok and restore_ok) else 1
             elif not scan_ok:
-                _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console)
+                _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console, root_before=lock_root)
                 _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard)
                 return 1
             elif backups:
@@ -684,7 +707,7 @@ class SandboxRunner:
                 # rebuilt (pipx reinstall moves the venv away first), and run() discards the backup
                 # afterwards: a failed run puts it back now.
                 self._console.print("Restoring what the failed command was rebuilding.", style="yellow", markup=False)
-                _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console)
+                _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console, root_before=lock_root)
                 if not _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard):
                     return 1
             return result.returncode
@@ -695,13 +718,13 @@ class SandboxRunner:
             ctx.lockfile_root, lock_snapshots, pending_clears, npmrc_snapshot=npmrc_snapshot,
             allow_external_lockfiles=allow_external_lockfiles)
         if not no_change and not scan_ok:
-            _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console)
+            _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console, root_before=lock_root)
             _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard)
             return 1
 
         if not scan_ok:
             # no_change=True: lock file scan failed — restore everything and exit.
-            _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console)
+            _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console, root_before=lock_root)
             _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard)
             return 1
 
@@ -751,7 +774,7 @@ class SandboxRunner:
             )
         except SandboxScanError as exc:
             self._console.print(str(exc), style="bold red", markup=False)
-            _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console)
+            _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console, root_before=lock_root)
             _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard)
             return 1
 
@@ -759,7 +782,7 @@ class SandboxRunner:
             self._console.print(f"[dim]Post-install scan: {len(new_pkgs)} new package(s)...[/dim]")
             post_ok = await self._post_scan(new_pkgs, non_public, scored_locally)
             if not post_ok:
-                _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console)
+                _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console, root_before=lock_root)
                 _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard)
                 return 1
         if ctx.unscanned:
@@ -774,7 +797,7 @@ class SandboxRunner:
 
         # --no-change: restore lock files and install targets after all checks pass.
         if no_change:
-            _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console)
+            _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console, root_before=lock_root)
             restore_ok = _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard)
             if not restore_ok:
                 return 1
@@ -1279,7 +1302,16 @@ class SandboxRunner:
             hidden = hidden_home_paths()  # HiddenPathsError: the caller refuses
 
             home_ro.extend(self._cfg.sandbox.extra_ro_paths)
+            # The working directory is writable, its repository is not: hooks or config planted
+            # there would run outside the sandbox the next time the user runs git in it.
+            working: cwd_repository.WorkingRepository | None = None
             ro_over_write: list[Path] = []
+            if not read_only:
+                working = self._working_repository(ctx.cwd)
+                if working is None:
+                    _cleanup_writable_binds(_writable_binds)
+                    return None
+                ro_over_write += working.ends
             checkouts: list[Path] = []
 
             argv = _resolve_real_binary(argv)
@@ -1355,6 +1387,7 @@ class SandboxRunner:
             argv=argv, write_dirs=write_dirs, env=sandbox_env, home_ro=home_ro,
             extra_tmpfs=extra_tmpfs, writable_binds=_writable_binds, hidden=hidden,
             ro_over_write=[*ctx.read_only_over_write, *ro_over_write], checkouts=checkouts,
+            working=working,
         )
 
     # ------------------------------------------------------------------
@@ -1392,6 +1425,40 @@ class SandboxRunner:
             roots = ", ".join(f'"{r}"' for r in editable_roots)
             self._console.print(f"  Path is outside configured editable_roots: [{roots}]", style="dim", markup=False)
             self._console.print(f'  Add "{p.parent}" to sandbox.editable_roots to permit this install.', style="dim", markup=False)
+
+    def _working_repository(self, cwd: Path) -> cwd_repository.WorkingRepository | None:
+        """What git follows to find and configure the working directory's repository, or None
+        (reported) when the working directory cannot be protected: it is, or lies inside, a git
+        directory, one above it or a config file git reads cannot be checked, or a place git reads
+        is the working directory itself or lies above it."""
+        try:
+            gitdir = cwd_repository.enclosing_git_directory(cwd)
+            if gitdir is not None:
+                self._console.print(f"✗ {_inside_git_directory_message(cwd, gitdir)}", style="bold red", markup=False)
+                return None
+            working = cwd_repository.snapshot(cwd)
+        except cwd_repository.UncheckableError as exc:
+            self._console.print(f"✗ {exc}; refusing to run.", style="bold red", markup=False)
+            return None
+        if working.whole is not None:
+            self._console.print(
+                f"✗ The repository's config makes git read {working.whole}, which is the working directory or "
+                "lies above it, so it cannot be kept read-only; refusing to run.", style="bold red", markup=False)
+            return None
+        return working
+
+    def _report_working_repository(self, moved: list[tuple[Path, Path | None, str | None]]) -> None:
+        """Report what cwd_repository.quarantine() did with each place the command changed."""
+        for p, dest, why in moved:
+            if dest is not None:
+                text = (f"The command created or changed {p}, which git reads to find or configure the working "
+                        f"directory's repository (its hooks or config would run outside the sandbox); it was moved "
+                        f"to {dest} so git does not use it. Inspect it before putting anything back; do not commit it.")
+            else:
+                text = (f"The command created, changed or removed {p}, which git reads to find or configure the "
+                        f"working directory's repository, and it was not moved aside ({why}). Do not run git, or "
+                        "open an editor, in the working directory until you have inspected it.")
+            self._console.print(f"✗ {text}", style="bold red", markup=False)
 
     def _report_planted_repositories(self, moved: list[tuple[Path, Path | None, str | None]],
                                      before: Mapping[Path, RepositoryEntries]) -> str:
@@ -2293,6 +2360,7 @@ class SandboxRunner:
                 self._console.print("Aborting — rollback cannot be guaranteed without a snapshot.", style="dim")
                 return 1
         lock_snapshots = _snapshot_lock_files(cwd, allow_external_lockfiles=allow_external_lockfiles)
+        lock_root = _lock_root(cwd)
         npmrc_snapshot = _snapshot_npmrc(cwd)
 
         network_label = "allowed" if allow_network else "blocked"
@@ -2355,21 +2423,48 @@ class SandboxRunner:
 
             home_ro.extend(self._cfg.sandbox.extra_ro_paths)
 
+            working = self._working_repository(cwd)
+            if working is None:
+                return 1
             # What a rollback may write below, as it is now: the session runs arbitrary code.
             guard.record(*_rollback_roots(snapshots), cwd, *write_dirs)
-            result = subprocess.run(build_cmd(  # noqa: ASYNC221 — single-shot CLI command, this blocking call is the program's main work
-                argv, write_dirs,
-                allow_network=allow_network,
-                env=sandbox_env,
-                home_ro_dirs=home_ro,
-                extra_tmpfs=extra_tmpfs,
-                post_ro_tmpfs=_post_ro_tmpfs_dirs(home_ro),
-                writable_binds=_writable_binds,
-                hidden_paths=hidden,
-            ), check=False)
+            guard.pin(cwd)
+
+            def roll_back_planted(working: cwd_repository.WorkingRepository) -> bool:
+                """Move aside what the session planted in the repository, and roll its installs
+                back; whether there was anything."""
+                if not (working_changed := cwd_repository.changes(working)):
+                    return False
+                self._report_working_repository(cwd_repository.quarantine(working, working_changed))
+                self._console.print("Rolling back the session's installs.", style="bold red", markup=False)
+                _restore_lock_files(lock_snapshots, cwd, self._console, root_before=lock_root)
+                _restore_install_targets(self._backend, snapshots, self._console, guard=guard)
+                return True
+
+            try:
+                result = subprocess.run(build_cmd(  # noqa: ASYNC221 — single-shot CLI command, this blocking call is the program's main work
+                    argv, write_dirs,
+                    allow_network=allow_network,
+                    env=sandbox_env,
+                    home_ro_dirs=home_ro,
+                    extra_tmpfs=extra_tmpfs,
+                    post_ro_tmpfs=_post_ro_tmpfs_dirs(home_ro),
+                    writable_binds=_writable_binds,
+                    hidden_paths=hidden,
+                    # The working directory is writable, its repository is not (see _assemble_sandbox()).
+                    ro_over_write=working.ends,
+                ), check=False)
+            except BaseException:
+                # Interrupted while the session ran (see _run()): what it planted is still moved
+                # aside before the interruption goes on.
+                roll_back_planted(working)
+                raise
         finally:
             _cleanup_writable_binds(_writable_binds)
         print()
+
+        if roll_back_planted(working):
+            return 1
 
         # Post-exit: scan changed lock files, then any newly installed packages.
         # In --no-change mode, defer restore until after post-shell scanning so
@@ -2380,12 +2475,12 @@ class SandboxRunner:
             cwd, lock_snapshots, shell_clears, npmrc_snapshot=npmrc_snapshot,
             allow_external_lockfiles=allow_external_lockfiles)
         if not no_change and not scan_ok:
-            _restore_lock_files(lock_snapshots, cwd, self._console)
+            _restore_lock_files(lock_snapshots, cwd, self._console, root_before=lock_root)
             _restore_install_targets(self._backend, snapshots, self._console, guard=guard)
             return 1
         if not scan_ok:
             # no_change=True and lock file scan failed — restore and exit.
-            _restore_lock_files(lock_snapshots, cwd, self._console)
+            _restore_lock_files(lock_snapshots, cwd, self._console, root_before=lock_root)
             _restore_install_targets(self._backend, snapshots, self._console, guard=guard)
             return 1
 
@@ -2401,7 +2496,7 @@ class SandboxRunner:
             )
         except SandboxScanError as exc:
             self._console.print(str(exc), style="bold red", markup=False)
-            _restore_lock_files(lock_snapshots, cwd, self._console)
+            _restore_lock_files(lock_snapshots, cwd, self._console, root_before=lock_root)
             _restore_install_targets(self._backend, snapshots, self._console, guard=guard)
             return 1
 
@@ -2409,7 +2504,7 @@ class SandboxRunner:
             self._console.print(f"[dim]Post-shell scan: {len(new_pkgs)} new package(s)...[/dim]")
             post_ok = await self._post_scan(new_pkgs, non_public, scored_locally)
             if not post_ok:
-                _restore_lock_files(lock_snapshots, cwd, self._console)
+                _restore_lock_files(lock_snapshots, cwd, self._console, root_before=lock_root)
                 _restore_install_targets(self._backend, snapshots, self._console, guard=guard)
                 return 1
         else:
@@ -2417,7 +2512,7 @@ class SandboxRunner:
 
         # --no-change: restore lock files and install targets after all checks pass.
         if no_change:
-            _restore_lock_files(lock_snapshots, cwd, self._console)
+            _restore_lock_files(lock_snapshots, cwd, self._console, root_before=lock_root)
             restore_ok = _restore_install_targets(self._backend, snapshots, self._console, guard=guard)
             if not restore_ok:
                 return 1
@@ -3944,6 +4039,14 @@ class _AncestryGuard:
     def __init__(self) -> None:
         self._before: dict[Path, _Ident | None] = {}
         self._real: dict[Path, Path] = {}
+        self._pinned: dict[Path, _LockRoot] = {}
+
+    def pin(self, *dirs: Path) -> None:
+        """Record directories that must stay the directory they are (where they resolve, and its
+        device and inode): the project root, which no install recreates. Nothing at or below one
+        is written once another directory has been moved into its place."""
+        for d in dirs:
+            self._pinned.setdefault(Path(os.path.abspath(d)), _lock_root(d))
 
     def record(self, *paths: Path) -> None:
         for p in paths:
@@ -3974,8 +4077,13 @@ class _AncestryGuard:
         before the run (a new link, or one now naming somewhere else), one that now resolves
         somewhere else, or a directory on where it resolved that is now such a link; else None.
         A directory the run recreated, or removed, at the same path is no escape (a reinstall
-        recreates its venv), so only links count."""
-        for a in reversed(Path(os.path.abspath(p)).parents):
+        recreates its venv), so only links count, except at a pinned directory: one at or above
+        *p* that no longer resolves to the same directory is a problem too."""
+        p = Path(os.path.abspath(p))
+        for d, before in self._pinned.items():
+            if (p == d or p.is_relative_to(d)) and before[1] is not None and _lock_root(d) != before:
+                return f"{d} is no longer the directory {before[0]} was"
+        for a in reversed(p.parents):
             if (why := self._link_problem(a)) is not None:
                 return why
             real = self._real.get(a)
@@ -4195,6 +4303,12 @@ def repository_changes(before: Mapping[Path, RepositoryEntries]) -> list[Path]:
             continue
         changed += [p for p, identity in now.items() if entries.get(p) != identity]
     return changed
+
+
+def _inside_git_directory_message(cwd: Path, gitdir: Path) -> str:
+    where = "is" if Path(os.path.realpath(cwd)) == gitdir else "is inside"
+    return (f"The working directory {where} a git directory ({gitdir}); its hooks and config would be "
+            "writable inside the sandbox and run outside it. Run the command from a checkout instead.")
 
 
 def quarantine_repositories(planted: list[Path]) -> list[tuple[Path, Path | None, str | None]]:
@@ -5032,11 +5146,36 @@ def _changed_lock_files(
     return changed
 
 
+_LockRoot = tuple[str, tuple[int, int] | None]
+
+
+def _lock_root(path: Path) -> _LockRoot:
+    """Where *path* resolves, and the directory there (device and inode; None if it is missing,
+    as a lock-file directory the command creates is)."""
+    real = os.path.realpath(path)
+    try:
+        st = os.stat(real)
+    except OSError:
+        return real, None
+    return real, (st.st_dev, st.st_ino)
+
+
 def _restore_lock_files(
     snapshots: dict[Path, bytes | None | _LockUnreadable],
     cwd: Path,
     console: Console,
+    *,
+    root_before: _LockRoot | None = None,
 ) -> None:
+    # The project root as it was when the snapshots were taken (_lock_root()): if the command
+    # replaced it, or a directory above it, with a link, or put another directory in its place,
+    # the snapshots would be written over another directory's lock files.
+    if root_before is not None:
+        real, identity = _lock_root(cwd)
+        if real != root_before[0] or (root_before[1] is not None and identity != root_before[1]):
+            console.print(f"✗ {cwd} is no longer the directory {root_before[0]} was; its lock files "
+                          "were not restored.", style="bold red", markup=False)
+            return
     # Check the *parent directory* (not the resolved symlink target) to decide
     # whether it is safe to operate on this path.  unlink() and rename() act on
     # the directory entry itself without following symlinks, so a containment
