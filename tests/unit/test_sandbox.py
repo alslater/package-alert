@@ -6410,6 +6410,46 @@ class TestFileSystemBackendRestore:
 # fresh venv fallback snapshot
 # ---------------------------------------------------------------------------
 
+class TestFileSystemBackendRestoreNeverWritesThroughALink:
+    """A link the run put in place of a recorded directory inside an install target is removed
+    before the restore writes beneath it. When it cannot be removed (the run left its parent
+    read-only), nothing is written, created or chmodded through it: the path is reported instead."""
+
+    @pytest.mark.parametrize("what", ["file", "symlink", "dir-mode"])
+    def test_an_unremovable_link_is_not_written_through(self, tmp_path: Path, what: str) -> None:
+        app = tmp_path / "venvs" / "app"
+        (app / "lib" / "sub").mkdir(parents=True)
+        if what == "file":
+            (app / "lib" / "key").write_text("venv content\n")
+        if what == "symlink":
+            (app / "lib" / "s").symlink_to("elsewhere")
+        (app / "lib" / "sub").chmod(0o755)
+        outside = tmp_path / "outside"
+        (outside / "sub").mkdir(parents=True)
+        (outside / "sub").chmod(0o700)
+        backend = FileSystemBackend()
+        snap = backend.snapshot_install_target(app, Console(quiet=True))
+
+        # The run: a recorded directory replaced by a link to outside, its parent left read-only.
+        if what == "dir-mode":
+            shutil.rmtree(app / "lib" / "sub")
+            (app / "lib" / "sub").symlink_to(outside / "sub")
+            locked = app / "lib"
+        else:
+            shutil.rmtree(app / "lib")
+            (app / "lib").symlink_to(outside)
+            locked = app
+        locked.chmod(0o555)
+        try:
+            ok = backend.restore_install_target(app, snap, Console(quiet=True))
+        finally:
+            locked.chmod(0o755)
+
+        assert ok is False
+        assert sorted(p.name for p in outside.iterdir()) == ["sub"]
+        assert (outside / "sub").stat().st_mode & 0o777 == 0o700
+
+
 class TestFreshVenvFallbackSnapshot:
     def test_path_set_on_not_existed_snap_returns_empty(self):
         snap = FileSystemSnapshot(existed=False)
