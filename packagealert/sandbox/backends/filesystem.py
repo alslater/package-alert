@@ -368,9 +368,24 @@ class FileSystemBackend:
         snap: FileSystemSnapshot,
         warn: Callable[..., None],
     ) -> None:
-        """Walk *path* and restore its contents to match *snap*."""
+        """Walk *path* and restore its contents to match *snap*.
+
+        The walk removes a link the run put in place of a recorded directory. Where it could not
+        (the run left the link's parent read-only), nothing below that link is written, created
+        or chmodded, since it would land wherever the link points: each such link is reported
+        once instead."""
         # Build set of all paths known before the run
         known: set[Path] = snap.path_set()
+        reported: set[Path] = set()
+
+        def through_link(p: Path) -> bool:
+            if (link := _not_a_directory_between(path, p)) is None:
+                return False
+            if link not in reported:
+                reported.add(link)
+                warn("Not restored at or below %s: it is no longer a directory (replaced during install) "
+                     "and could not be removed", link)
+            return True
 
         # Walk current state bottom-up, remove anything added during the run
         for dirpath, dirnames, filenames in os.walk(path, topdown=False, followlinks=False):
@@ -494,6 +509,8 @@ class FileSystemBackend:
                 # Empty target means readlink() failed during snapshot — we can't
                 # restore the original target, so leave the path as-is.
                 continue
+            if through_link(p):
+                continue
             if p.is_symlink():
                 try:
                     if os.readlink(p) != target:
@@ -519,6 +536,8 @@ class FileSystemBackend:
         # remove whatever is there before writing atomically.
         for p, (content, mode) in snap.files.items():
             if p.is_symlink() or p.is_dir() or not p.exists():
+                if through_link(p):
+                    continue
                 try:
                     if p.is_dir():
                         shutil.rmtree(p)
@@ -531,6 +550,8 @@ class FileSystemBackend:
 
         # Recreate deleted directories and restore their modes.
         for p, mode in snap.dirs.items():
+            if through_link(p / "_"):  # p itself too: chmod() would follow a link there
+                continue
             if not p.exists():
                 try:
                     p.mkdir(parents=True, exist_ok=True)
@@ -561,6 +582,24 @@ class FileSystemBackend:
             except OSError:
                 warn("Cannot restore mode for install target root: %s", path)
 
+
+
+def _not_a_directory_between(root: Path, p: Path) -> Path | None:
+    """The first path between *root* and *p* (both excluded) that is something other than a real
+    directory now, such as the link a run put in place of one: writing at *p* would go through
+    it. None when each is a real directory, or missing (mkdir() then creates it in place)."""
+    cur = root
+    for name in p.relative_to(root).parts[:-1]:
+        cur = cur / name
+        try:
+            st = os.lstat(cur)
+        except FileNotFoundError:
+            return None
+        except OSError:
+            return cur
+        if not _stat.S_ISDIR(st.st_mode):
+            return cur
+    return None
 
 
 def _rebuild_from_snapshot(
