@@ -168,3 +168,76 @@ def test_pa_run_pipx_runpip_writes_only_its_app(monkeypatch: pytest.MonkeyPatch)
     assert rc == 0
     assert list(venv.glob("lib/python*/site-packages/six-1.16.0.dist-info"))
     assert sorted(str(p.relative_to(other)) for p in other.rglob("*")) == other_before
+
+
+def _scratch_pipx_home(monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
+    """The scratch root and its pipx home (PA_PIPX_SCRATCH), with HOME, the XDG directories,
+    package-alert's own data and every pipx location moved into it; skips without one."""
+    _needs_bwrap()
+    scratch = os.environ.get("PA_PIPX_SCRATCH")
+    if not scratch or not shutil.which("pipx"):
+        pytest.skip("needs PA_PIPX_SCRATCH (a scratch pipx home) and pipx")
+    s = Path(scratch).resolve()
+    real_home = Path.home().resolve()
+    assert s != real_home and not s.is_relative_to(real_home / ".local")
+    home = s / "pipx_home"
+    work = s / "work"
+    work.mkdir(exist_ok=True)
+    from tests.unit._home_isolation import redirect
+
+    redirect(monkeypatch, s)
+    for name, value in (("PIPX_HOME", home), ("PIPX_SHARED_LIBS", home / "shared"), ("PIPX_BIN_DIR", s / "bin"),
+                        ("PIPX_MAN_DIR", s / "man"), ("PIPX_DEFAULT_BACKEND", "pip")):
+        monkeypatch.setenv(name, str(value))
+    monkeypatch.chdir(work)
+    registry.load()
+    return s, home
+
+
+def _tree(root: Path) -> list[str]:
+    return sorted(str(p.relative_to(root)) for p in root.rglob("*")) if root.is_dir() else []
+
+
+def test_pa_run_pipx_upgrade_shared_recreates_only_the_shared_libraries(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A real `pipx upgrade-shared` with the shared libraries missing (#130): it rebuilds them
+    through pa run's sandbox, where they and pipx's lock beside them are all it can write."""
+    _s, home = _scratch_pipx_home(monkeypatch)
+    venvs_before = _tree(home / "venvs")
+    shutil.rmtree(home / "shared", ignore_errors=True)
+    rc = asyncio.run(SandboxRunner(AppConfig(), console=Console(stderr=True)).run(["pipx", "upgrade-shared"]))
+    assert rc == 0
+    assert list((home / "shared").glob("lib/python*/site-packages/pip"))
+    assert _tree(home / "venvs") == venvs_before
+
+
+def test_pa_run_pipx_interpreter_upgrade_writes_its_pythons(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A real `pipx interpreter upgrade` (#130) runs in the sandbox, which lets it write the
+    standalone Pythons' directory (it refreshes the index of builds there)."""
+    _s, home = _scratch_pipx_home(monkeypatch)
+    index = home / "py" / "index.json"
+    index.unlink(missing_ok=True)
+    rc = asyncio.run(SandboxRunner(AppConfig(), console=Console(stderr=True)).run(["pipx", "interpreter", "upgrade"]))
+    assert rc == 0
+    assert index.is_file()
+
+
+def test_pa_run_pipx_manifest_sync_installs_its_tools(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A real `pipx manifest sync` (#130) installs the manifest's tool through the sandbox."""
+    s, home = _scratch_pipx_home(monkeypatch)
+    manifest = s / "work" / "tools.toml"
+    manifest.write_text('[project]\nname = "tools"\nversion = "0"\ndependencies = []\n\n'
+                        '[dependency-groups]\npycowsay = ["pycowsay==0.0.0.2"]\n\n'
+                        '[tool.pipx]\nversion = "1.0"\n')
+    rc = asyncio.run(SandboxRunner(AppConfig(), console=Console(stderr=True)).run(
+        ["pipx", "manifest", "sync", str(manifest)]))
+    assert rc == 0
+    ran = subprocess.run([str(home / "venvs" / "pycowsay" / "bin" / "pycowsay"), "moo"],
+                         capture_output=True, text=True, check=False)
+    assert ran.returncode == 0, ran.stderr
+
+
+def test_pa_run_pipx_repair_runs_in_the_sandbox(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A real `pipx repair` (#130), with nothing to repair, runs through the sandbox."""
+    _scratch_pipx_home(monkeypatch)
+    rc = asyncio.run(SandboxRunner(AppConfig(), console=Console(stderr=True)).run(["pipx", "repair"]))
+    assert rc == 0

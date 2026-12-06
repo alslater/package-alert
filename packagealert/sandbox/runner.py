@@ -129,6 +129,8 @@ class _Context:
     stable_dirs: list[Path] = field(default_factory=list)
     # Directories whose entries created by the run are scanned after it (SandboxTargets.env_parents)
     env_parents: list[Path] = field(default_factory=list)
+    # Environments the command may remove (SandboxTargets.removable_envs)
+    removable_envs: list[Path] = field(default_factory=list)
     # Environments the command may change that could not be scanned (SandboxTargets.unscanned)
     unscanned: list[Path] = field(default_factory=list)
     # Single files bound writable in place (SandboxTargets.write_files)
@@ -744,6 +746,12 @@ class SandboxRunner:
                         if isinstance(raw_targets, list) and all(isinstance(t, Path) for t in raw_targets)
                         else []
                     )
+                except SandboxScanError as exc:
+                    # The environment the run left cannot be scanned safely.
+                    self._console.print(f"✗ {exc} — treating as scan failure.", style="bold red", markup=False)
+                    _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console, root_before=lock_root)
+                    _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard)
+                    return 1
                 except Exception:
                     log.warning(
                         "post_run_scan_targets raised for lang=%s — skipping",
@@ -756,10 +764,21 @@ class SandboxRunner:
                     rollback_root = targets[0]
                     scan_target = targets[-1]
                     if scan_target.exists():
+                        if rollback_root not in snapshots:
+                            snapshots[rollback_root] = self._backend.absent_snapshot()
+                        if not _resolves_within(scan_target, rollback_root):
+                            # A link the run left (lib -> elsewhere) would point the scan at
+                            # another directory than the environment's own.
+                            self._console.print(
+                                f"✗ Post-run scan target {scan_target} leads outside {rollback_root} after the "
+                                "run — treating as scan failure.", style="bold red", markup=False)
+                            _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console, root_before=lock_root)
+                            _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard)
+                            return 1
                         ctx.scan_targets.append(scan_target)
-                        snapshots[rollback_root] = self._backend.absent_snapshot()
         if parsed:
             self._add_new_env_targets(ctx, parsed, env_entries_before, snapshots, backups)
+        _drop_removed_envs(ctx, self._console, env_entries_before)
 
         ecosystem = parsed.ecosystem if parsed else None
         non_public: set[tuple[str, str, str | None, Path]] = set()
@@ -812,7 +831,9 @@ class SandboxRunner:
         """Scan the environments the run created under each of ctx.env_parents (a venv whose name
         only the build told): every entry new since *before* that the language says is one, its
         scan target inside it. One it cannot scan, or a directory that cannot be read, goes to
-        ctx.unscanned. A new venv no backup covers gets an absent snapshot, so a rollback removes it."""
+        ctx.unscanned. A new venv no backup covers gets an absent snapshot, so a rollback removes it.
+        An environment there that could not be scanned before the run (a damaged venv with no
+        site-packages, which pipx repair rebuilds) is looked up again: scanned whole once it can be."""
         lang = lang_registry.for_ecosystem(parsed.ecosystem)
         fn = getattr(lang, "post_run_new_env_targets", None) if lang is not None else None
         for parent, names_before in before.items():
@@ -821,10 +842,11 @@ class SandboxRunner:
                 ctx.unscanned.append(parent)
                 continue
             new = sorted(set(names_now) - set(names_before))
-            if not new:
+            retry = sorted({p.name for p in ctx.unscanned if p.parent == parent and p.name in names_now} - set(new))
+            if not new and not retry:
                 continue
             try:
-                found = fn(parsed, parent, new) if callable(fn) else None
+                found = fn(parsed, parent, [*new, *retry]) if callable(fn) else None
             except Exception:
                 log.warning("post_run_new_env_targets raised for lang=%s — skipping",
                             getattr(lang, "name", "?"), exc_info=True)
@@ -839,10 +861,15 @@ class SandboxRunner:
                     continue
                 if (not isinstance(site, Path) or not site.is_relative_to(venv)
                         or not _is_safe_sandbox_path(site, editable_roots=[ctx.cwd, Path.home()])):
-                    ctx.unscanned.append(venv)
+                    if venv not in ctx.unscanned:
+                        ctx.unscanned.append(venv)
                     continue
                 if site not in ctx.scan_targets:
                     ctx.scan_targets.append(site)
+                if venv.name in retry:
+                    # It existed before the run: scanned, but not removed on a rollback.
+                    ctx.unscanned[:] = [u for u in ctx.unscanned if u != venv]
+                    continue
                 if venv not in snapshots and not any(venv.is_relative_to(b.target) for b in backups):
                     snapshots[venv] = self._backend.absent_snapshot()
 
@@ -3999,6 +4026,10 @@ def _try_parse(argv: list[str]) -> ParsedInstall | None:
         pipx_venvs=_str_list_or_none(getattr(pi, "pipx_venvs", [])),
         # Narrows what is writable, so only an explicit True counts.
         writes_only_named_envs=getattr(pi, "writes_only_named_envs", False) is True,
+        # getattr default []: a plugin predating this field writes none of pipx's read-only
+        # directories. Only the names the Python plugin knows take effect (_pipx_writes()).
+        pipx_writes=_str_list_or_none(getattr(pi, "pipx_writes", [])) or [],
+        pipx_prune_manifest=m if isinstance(m := getattr(pi, "pipx_prune_manifest", None), str) else None,
     )
 
 
@@ -4894,6 +4925,7 @@ def _resolve_targets(ctx: _Context, console: Console | None = None) -> None:
             ctx.stable_dirs += [p for p in getattr(result, "stable_dirs", None) or [] if isinstance(p, Path)]
             ctx.unscanned += [p for p in getattr(result, "unscanned", None) or [] if isinstance(p, Path)]
             ctx.write_files += [p for p in getattr(result, "write_files", None) or [] if isinstance(p, Path)]
+            ctx.removable_envs += [p for p in getattr(result, "removable_envs", None) or [] if isinstance(p, Path)]
             for p in getattr(result, "env_parents", None) or []:
                 if isinstance(p, Path) and _is_safe_sandbox_path(p, editable_roots=_safe_roots):
                     ctx.env_parents.append(p)
@@ -5052,6 +5084,40 @@ def _snapshot_lock_files(
     return result
 
 
+def _resolves_within(path: Path, root: Path) -> bool:
+    """Whether *path*, its links followed, lies inside *root* (its links followed too)."""
+    try:
+        return path.resolve(strict=True).is_relative_to(root.resolve(strict=True))
+    except (OSError, RuntimeError):
+        return False
+
+
+def _drop_removed_envs(ctx: _Context, console: Console, before: dict[Path, list[str] | None]) -> None:
+    """Leave out of the post-run scan each target the run removed together with its whole
+    environment, one of ctx.removable_envs (``pipx manifest sync --prune`` uninstalling a tool its
+    manifest, read before the run, does not declare): nothing was installed there. Only while
+    every directory the run added to that environment's parent (*before* lists its entries
+    before the run) is scanned too. Any other vanished target keeps failing the run: an
+    environment the command installs into cannot be moved out of the scan's sight."""
+    for target in list(ctx.scan_targets):
+        if os.path.lexists(target):
+            continue
+        for parent in ctx.env_parents:
+            if target == parent or not target.is_relative_to(parent):
+                continue
+            env = parent / target.relative_to(parent).parts[0]
+            names_before, names_now = before.get(parent), entry_names(parent)
+            if (env not in ctx.removable_envs or os.path.lexists(env)
+                    or names_before is None or names_now is None):
+                break
+            added = [parent / n for n in set(names_now) - set(names_before)
+                     if (parent / n).is_symlink() or (parent / n).is_dir()]
+            if all(any(t.is_relative_to(d) for t in ctx.scan_targets) for d in added):
+                ctx.scan_targets.remove(target)
+                console.print(f"[dim]{env} was removed by the command: nothing to scan there[/dim]")
+            break
+
+
 def _restore_install_targets(
     backend: SandboxBackend,
     snapshots: dict[Path, InstallSnapshot],
@@ -5083,6 +5149,9 @@ def _restore_install_targets(
             console.print(f"✗ Failed to restore install target: {path}", style="bold red", markup=False)
             console.print("  The install target may be partially modified — inspect and clean up manually.", style="yellow")
             ok = False
+    # Every backup goes back before any link is checked: a link in one may lead into another
+    # (a pipx venv's python into its standalone Python), which must hold what it did first.
+    put_back: list[dir_backup.DirBackup] = []
     for b in backups or []:
         if guard is not None and (why := guard.problem(b.target)) is not None:
             b.keep = True
@@ -5091,7 +5160,17 @@ def _restore_install_targets(
             ok = False
             continue
         try:
-            dir_backup.restore(b)
+            dir_backup.put_back(b)
+        except OSError as exc:
+            b.keep = True
+            console.print(f"✗ Failed to restore {b.target}: {exc}", style="bold red", markup=False)
+            console.print(f"  Its backup is kept, for inspection, in {b.copy / 'tree'}.", style="yellow", markup=False)
+            ok = False
+        else:
+            put_back.append(b)
+    for b in put_back:
+        try:
+            dir_backup.check_links(b)
         except OSError as exc:
             b.keep = True
             console.print(f"✗ Failed to restore {b.target}: {exc}", style="bold red", markup=False)

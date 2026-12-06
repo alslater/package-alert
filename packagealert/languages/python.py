@@ -1801,6 +1801,49 @@ def _forward_pipx_settings(sandbox_env: dict[str, str], home_ro: list[Path]) -> 
         home_ro.append(shared)
 
 
+def _pipx_prunable_venvs(manifest: Path, cwd: Path, venvs: Path) -> list[Path]:
+    """The venvs ``pipx manifest sync --prune`` uninstalls: each under *venvs* whose name is not
+    an environment the manifest (relative to *cwd*) declares, i.e. a key of its
+    ``dependency-groups`` (pipx's commands/manifest.py _prune_environments()). Read before the
+    run, as pipx reads it before any build code runs; none when it cannot be read as one."""
+    try:
+        data = tomllib.loads(safe_read.read_text(manifest if manifest.is_absolute() else cwd / manifest))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return []
+    groups = data.get("dependency-groups")
+    names = entry_names(venvs)
+    if not isinstance(groups, dict) or not groups or names is None:
+        return []
+    return [venvs / n for n in names if not n.startswith(".") and n not in groups]
+
+
+def _pipx_writes(parsed: Any) -> list[str]:
+    """The directories of pipx's a pipx command writes that its others only read (ParsedInstall's
+    ``pipx_writes``), keeping only the names pa knows."""
+    if getattr(parsed, "manager", None) != "pipx":
+        return []
+    names = getattr(parsed, "pipx_writes", None)
+    return [n for n in names if n in ("shared", "py")] if isinstance(names, list) else []
+
+
+def _pipx_write_dir(name: str) -> Path:
+    """Where pipx keeps the directory *name* of ``pipx_writes``, as pipx resolves it."""
+    from packagealert.parsers.process_args import _pipx_home, _pipx_shared_libs
+
+    return _pipx_shared_libs() if name == "shared" else _pipx_home() / name
+
+
+def _pipx_write_problem(name: str, d: Path) -> str | None:
+    """Why the ``pipx_writes`` directory *d* must not be bound writable: it is a link (bwrap would
+    make its target writable), or, for the shared libraries (a venv), a path pa binds inside them
+    resolves outside them."""
+    if name == "shared":
+        return tool_env_problem(d)
+    if os.path.islink(d):
+        return f"pipx's {d} is a link ({os.readlink(d)}); pa run will not write through it"
+    return None
+
+
 def _pipx_venvs_dir() -> Path:
     from packagealert.parsers.process_args import _pipx_home
     return _pipx_home() / "venvs"
@@ -1858,9 +1901,9 @@ def _tool_venv_names(parsed: Any, warnings: list[str] | None = None) -> list[str
 
 def _venv_scan_targets(parent: Path, names: list[str]) -> list[tuple[Path, Path | None]]:
     """``(venv, site-packages)`` for each environment among the entries *names* of *parent*, with
-    None for one that cannot be scanned safely: a link, one whose site-packages cannot be found,
-    or one whose site-packages is a link or resolves outside it. Entries that are not directories
-    (pipx's ``.<name>.lock`` files) and hidden ones are not environments and are left out."""
+    None for one that cannot be scanned safely (_safe_site_packages()). Entries that are not
+    directories (pipx's ``.<name>.lock`` files) and hidden ones are not environments and are left
+    out."""
     try:
         real_parent = parent.resolve(strict=True)
     except (OSError, RuntimeError):
@@ -1875,20 +1918,24 @@ def _venv_scan_targets(parent: Path, names: list[str]) -> list[tuple[Path, Path 
             continue
         if not venv.is_dir():
             continue
-        try:
-            site = venv_site_packages(venv)
-        except ValueError:
-            site = None
-        if site is not None:
-            try:
-                real_site = site.resolve(strict=True)
-            except (OSError, RuntimeError):
-                site = None
-            else:
-                if site.is_symlink() or not real_site.is_relative_to(real_parent / name):
-                    site = None
-        out.append((venv, site))
+        out.append((venv, _safe_site_packages(venv, real_parent / name)))
     return out
+
+
+def _safe_site_packages(venv: Path, real_venv: Path) -> Path | None:
+    """*venv*'s site-packages (*real_venv* its resolved path), or None when it cannot be scanned
+    safely: its site-packages cannot be found, or is a link or resolves outside the venv."""
+    try:
+        site = venv_site_packages(venv)
+    except ValueError:
+        return None
+    if site is None:
+        return None
+    try:
+        real_site = site.resolve(strict=True)
+    except (OSError, RuntimeError):
+        return None
+    return None if site.is_symlink() or not real_site.is_relative_to(real_venv) else site
 
 
 def _find_site_packages(parsed: Any, cwd: Path) -> Path | None:
@@ -2021,6 +2068,8 @@ class PythonLanguage:
                 rebuilds_recorded_envs=result.rebuilds_recorded_envs,
                 pipx_venvs=result.pipx_venvs,
                 writes_only_named_envs=result.writes_only_named_envs,
+                pipx_writes=result.pipx_writes,
+                pipx_prune_manifest=result.pipx_prune_manifest,
             )
         return None
 
@@ -2561,6 +2610,29 @@ class PythonLanguage:
         The runner uses the first path as the rollback root (removes the entire venv)
         and the last path as the scan target (diffs for new packages).
         """
+        if "shared" in _pipx_writes(parsed):
+            # pipx upgrade-shared: the shared libraries as the run left them, on whichever
+            # lib/pythonX.Y pipx rebuilt them. Ones that cannot be scanned safely (a link, an
+            # invalid pyvenv.cfg, site-packages outside them) fail the run: scanning the whole
+            # directory instead would not follow a link the run left inside it.
+            from packagealert.languages.base import SandboxScanError
+            from packagealert.parsers.process_args import _pipx_shared_libs
+
+            shared = _pipx_shared_libs()
+            if not os.path.lexists(shared) or (shared.is_dir() and entry_names(shared) == []):
+                return []  # nothing there to scan
+            # Checked as a venv in its own right: its name, set by PIPX_SHARED_LIBS, may be
+            # hidden (~/.pipx-shared), which _venv_scan_targets() leaves out as not an app's.
+            try:
+                real = shared.resolve(strict=True)
+            except (OSError, RuntimeError):
+                real = None
+            site = (None if real is None or shared.is_symlink() or not shared.is_dir()
+                    else _safe_site_packages(shared, real))
+            if site is None:
+                raise SandboxScanError(f"pipx's shared libraries {shared} cannot be scanned safely after the run "
+                                       "(a link, an invalid pyvenv.cfg, or site-packages outside them)")
+            return [shared, site]
         # Tool installs (uv tool, pipx) — venv created inside a tool venvs
         # directory. extra_write_home_dirs carries the venvs parent; derive
         # the tool venv from it.
@@ -2647,6 +2719,9 @@ class PythonLanguage:
             home = getattr(parsed, "writable_tool_home", None)
             if isinstance(home, Path) and (problem := pipx_app.home_problem(home)) is not None:
                 return PreRunResult(ok=False, message=f"✗ Blocked — {problem}.")
+            for name in _pipx_writes(parsed):
+                if (problem := _pipx_write_problem(name, _pipx_write_dir(name))) is not None:
+                    return PreRunResult(ok=False, message=f"✗ Blocked — {problem}.")
         if parsed is not None and parsed.manager == "uv" and (roots := getattr(parsed, "extra_write_home_dirs", None)):
             # uv's counterpart: a tool environment the command names is bound writable on its own.
             for name in _tool_venv_names(parsed, []) or []:
@@ -2936,6 +3011,7 @@ class PythonLanguage:
         targets = SandboxTargets()
 
         extra_write_home_dirs: list[Path] = getattr(parsed, "extra_write_home_dirs", [])
+        pipx_writes = _pipx_writes(parsed)
         if extra_write_home_dirs:
             # The command's own manager's root is the parser's first write dir, the rest (its
             # executables' directory) are snapshotted whole, by position, not by where they
@@ -2961,6 +3037,15 @@ class PythonLanguage:
                                 targets.warnings.append(f"⚠ {problem}; it is not made writable or scanned.")
                                 targets.unscanned.append(tool_venv)
                                 continue
+                            existing = tool_venv.is_dir()
+                            rebuilds = getattr(parsed, "writable_tool_home", None) is not None
+                            if rebuilds and existing:
+                                # A command that recreates the venv (pipx reinstall, repair, install
+                                # --force) may rebuild it on another Python, leaving a new
+                                # lib/pythonX.Y beside the old one, or rebuild a damaged one: the
+                                # whole venv is backed up, large files included, whatever state it
+                                # is in, so a rollback puts back exactly the tree from before the run.
+                                targets.backup_dirs.append(tool_venv)
                             try:
                                 site_pkgs = venv_site_packages(tool_venv)
                             except ValueError as exc:
@@ -2993,13 +3078,16 @@ class PythonLanguage:
                                 if tool_bin.exists():
                                     targets.write_dirs.append(tool_bin)
                                     targets.snapshot_only_dirs.append(tool_bin)
-                                if getattr(parsed, "writable_tool_home", None) is not None:
-                                    # A command that recreates the venv (pipx reinstall, install
-                                    # --force) may rebuild it on another Python, leaving a new
-                                    # lib/pythonX.Y beside the old one: the whole venv is backed up,
-                                    # large files included, so a rollback puts back exactly the tree
-                                    # from before the run.
-                                    targets.backup_dirs.append(tool_venv)
+                            elif existing:
+                                # A damaged venv (no site-packages): not scannable before the run;
+                                # the runner looks it up again after it (_add_new_env_targets()).
+                                msg = (f"⚠ {tool_venv} cannot be scanned (no site-packages found) — "
+                                       "packages installed there are checked only if the run rebuilds it.")
+                                log.warning("resolve_sandbox_targets: %s", msg)
+                                targets.warnings.append(msg)
+                                targets.unscanned.append(tool_venv)
+                                if not rebuilds:
+                                    targets.snapshot_only_dirs.append(tool_venv)
                             else:
                                 # Venv absent (fresh install) — pre-register it
                                 # with an absent snapshot so rollback can remove a
@@ -3029,7 +3117,13 @@ class PythonLanguage:
                     targets.snapshot_only_dirs.append(p)
             tool_home = getattr(parsed, "writable_tool_home", None)
             if isinstance(tool_home, Path) and parsed.manager == "pipx":
-                self._bind_pipx_home(tool_home, targets)
+                self._bind_pipx_home(tool_home, targets, pipx_writes)
+            manifest = getattr(parsed, "pipx_prune_manifest", None)
+            if parsed.manager == "pipx" and isinstance(manifest, str):
+                targets.removable_envs += _pipx_prunable_venvs(Path(manifest).expanduser(), cwd,
+                                                               extra_write_home_dirs[0])
+        elif pipx_writes:
+            pass  # pipx upgrade-shared: only what _target_pipx_writes() adds below
         else:
             try:
                 site_pkgs = _find_site_packages(parsed, cwd)
@@ -3051,6 +3145,9 @@ class PythonLanguage:
                     msg = "⚠ Could not detect site-packages directory — Python packages will not be scanned for this install."
                     log.warning(msg)
                     targets.warnings.append(msg)
+
+        if pipx_writes:
+            self._target_pipx_writes(pipx_writes, targets)
 
         for cache in [Path.home() / ".cache" / "pip", Path.home() / ".cache" / "uv"]:
             if cache.exists():
@@ -3090,7 +3187,41 @@ class PythonLanguage:
         return _venv_scan_targets(parent, names)
 
     @staticmethod
-    def _bind_pipx_home(home: Path, targets: SandboxTargets) -> None:
+    def _target_pipx_writes(names: list[str], targets: SandboxTargets) -> None:
+        """Make writable the directories of pipx's that the command writes and its others only
+        read (``pipx_writes``): its shared libraries, with the lock pipx takes beside them, or its
+        standalone Pythons. Neither may be a link (whatever it names would become writable). Each
+        is backed up whole, large files included, as a venv the command rebuilds is: pipx swaps a
+        newer build in over an old one, whose libpython is beyond a snapshot's size limit. One
+        missing before the run gets an absent snapshot, so a rollback removes what the run
+        created. The shared libraries are scanned after the run; the standalone Pythons hold no
+        packages."""
+        for name in names:
+            d = _pipx_write_dir(name)
+            if (problem := _pipx_write_problem(name, d)) is not None:
+                log.warning("resolve_sandbox_targets: %s", problem)
+                targets.warnings.append(f"⚠ {problem}; it is not made writable or scanned.")
+                targets.unscanned.append(d)
+                continue
+            targets.write_dirs.append(d)
+            targets.stable_dirs.append(d)
+            (targets.backup_dirs if d.is_dir() else targets.snapshot_only_dirs).append(d)
+            if name != "shared":
+                continue
+            # pipx's lock around creating or upgrading them (shared_libs.py _maintenance_lock()),
+            # in a directory that must exist before the lock file is bound (a fresh pipx home).
+            lock = d.with_name(f".{d.name}.lock")
+            try:
+                lock.parent.mkdir(parents=True, exist_ok=True)
+            except OSError as exc:
+                log.warning("resolve_sandbox_targets: cannot create %s: %s", lock.parent, exc)
+            targets.write_files.append(lock)
+            # Not scanned from a target taken now: pipx rebuilds broken libraries on its own
+            # Python, whose lib/pythonX.Y may differ, so post_run_scan_targets() names the
+            # site-packages they have after the run, and everything in it is checked.
+
+    @staticmethod
+    def _bind_pipx_home(home: Path, targets: SandboxTargets, writes: list[str] | None = None) -> None:
         """Bind pipx's home writable whole: install, reinstall and reinstall-all rename the old
         venv into ``.trash`` (a bind each for it and ``venvs`` would make that rename fail with
         EXDEV) and lock ``.shared.lock``. Only a home holding nothing but pipx's own entries
@@ -3103,14 +3234,17 @@ class PythonLanguage:
 
         if pipx_app.home_problem(home) is not None:
             return
+        # A directory the command itself writes (interpreter upgrade: py) stays writable;
+        # _target_pipx_writes() covers it.
+        read_only = [d for d in pipx_app.READ_ONLY_HOME_DIRS if d not in (writes or [])]
         try:
-            for name in pipx_app.READ_ONLY_HOME_DIRS:
+            for name in read_only:
                 (home / name).mkdir(parents=True, exist_ok=True)
         except OSError as exc:
             log.warning("cannot prepare pipx's home %s: %s", home, exc)
             return
         targets.write_dirs.append(home)
-        targets.read_only_over_write += [_pipx_shared_libs(), *(home / d for d in pipx_app.READ_ONLY_HOME_DIRS)]
+        targets.read_only_over_write += [_pipx_shared_libs(), *(home / d for d in read_only)]
         # pipx trashes into <home>/.trash, or <home>/trash when its home is the default one.
         targets.snapshot_only_dirs += [home / ".trash", home / "trash"]
         # Build code can write the home: a venvs, logs or trash directory replaced by a link

@@ -266,11 +266,16 @@ def make(target: Path, writable: list[Path], root: Path | None = None) -> DirBac
 
 
 def restore(backup: DirBackup) -> None:
+    """put_back() then check_links(). Several backups whose links lead into one another are all
+    put back before any is checked: put_back() each, then check_links() each."""
+    put_back(backup)
+    check_links(backup)
+
+
+def put_back(backup: DirBackup) -> None:
     """Replace whatever is at the backup's target with the copy. OSError, touching nothing, when
     the target's parent is not the directory it was before the run (build code that could write
-    beside it may have replaced it with a link) or the copy is not exactly what was made. OSError
-    after the copy is put back when a link in it leads somewhere writable that the run changed
-    (DirBackup.outside): the copy holds the link, not what it leads to."""
+    beside it may have replaced it with a link) or the copy is not exactly what was made."""
     if dir_identity(backup.target.parent) != backup.parent:
         raise OSError(f"{backup.target.parent} is not the directory it was before the run")
     if tree_digest(backup.copy / "tree") != backup.digest:
@@ -281,6 +286,12 @@ def restore(backup: DirBackup) -> None:
     elif os.path.lexists(target):
         os.unlink(target)
     shutil.copytree(backup.copy / "tree", target, symlinks=True)
+
+
+def check_links(backup: DirBackup) -> None:
+    """OSError when a link in the put-back copy leads somewhere writable that the run changed
+    (DirBackup.outside): the copy holds the link, not what it leads to."""
+    target = Path(backup.parent[0]) / backup.target.name
     changed = []
     outside = _Outside(target, backup.writable)
     for rel, state in backup.outside.items():

@@ -81,6 +81,14 @@ def _value_for(tool, action, context):
     return "VAL"
 
 
+def _split_runpip_inline(pipargs):
+    """pipx 1.19's _cmd_runpip(): a lone argument holding whitespace is a quoted command line."""
+    import shlex
+    if len(pipargs) == 1 and any(char.isspace() for char in pipargs[0]):
+        return shlex.split(pipargs[0]) or pipargs
+    return pipargs
+
+
 def _truth(tool, ns):
     """What the tool then DOES, which is not always what the subcommand says:
     pipx's setup() exits after printing `--version` before any subcommand runs,
@@ -99,13 +107,23 @@ def _truth(tool, ns):
     if cmd == "runpip":
         # Everything after APP is pip's (argparse REMAINDER); a lone quoted string is split.
         import pipx.main
-        # pipx's own splitter: _split_runpip_args() from pipx 1.18.16, get_runpip_args() before.
-        split = getattr(pipx.main, "_split_runpip_args", None) or pipx.main.get_runpip_args
+        # pipx's own splitter: _split_runpip_args() at 1.18.16, get_runpip_args() before; from
+        # 1.19 it is inline in _cmd_runpip(), copied here.
+        split = (getattr(pipx.main, "_split_runpip_args", None) or getattr(pipx.main, "get_runpip_args", None)
+                 or _split_runpip_inline)
         return {"cmd": cmd, "packages": [], "req_files": [], "target": ns.package,
                 "pipargs": split(ns.pipargs)}
+    # A nested command (`manifest sync`, `interpreter upgrade`) is named by both words.
+    nested = getattr(ns, f"{cmd}_command", None) if cmd in ("manifest", "interpreter") else None
+    if nested:
+        cmd = f"{cmd} {nested}"
     packages = {"install": getattr(ns, "package_spec", None), "upgrade": getattr(ns, "packages", None),
                 "inject": getattr(ns, "dependencies", None),
-                "reinstall": [ns.package] if getattr(ns, "package", None) and cmd == "reinstall" else None}.get(str(cmd)) or []
+                "reinstall": [ns.package] if getattr(ns, "package", None) and cmd == "reinstall" else None,
+                # repair reinstalls the environments it names (commands/health.py repair()).
+                "repair": getattr(ns, "packages", None),
+                # upgrade-shared installs pip into the shared libraries (shared_libs._install_pip()).
+                "upgrade-shared": ["pip"]}.get(str(cmd)) or []
     # inject's -r files, and install's --lock pylock.toml: both name packages pipx installs.
     reqs = {"inject": getattr(ns, "requirements", None), "install": getattr(ns, "lock", None)}.get(str(cmd))
     reqs = str(reqs) if reqs and not isinstance(reqs, list) else reqs
@@ -121,36 +139,44 @@ def _truth(tool, ns):
 
 
 def _corpus(tool):
+    # Each command: the words that name it, the parser that takes its options, and a tail of
+    # positionals.
     if tool == "pipenv":
         from pipenv.cli.command import build_parser
         root = build_parser()
-        subs = {k: v for k, v in _subparsers(root).items() if k in ("install", "sync", "update")}
         tails = {"install": ["evilpkg"], "sync": [], "update": ["evilpkg"]}
+        subs = {k: ([k], v, tails[k]) for k, v in _subparsers(root).items() if k in tails}
     else:
         root = _pipx_parser()
-        subs = {k: v for k, v in _subparsers(root).items()
-                if k in ("install", "inject", "upgrade", "reinstall", "install-all", "upgrade-all", "reinstall-all", "runpip")}
         tails = {"install": ["evilpkg"], "inject": ["target", "evilpkg"], "upgrade": ["evilpkg"],
                  "reinstall": ["evilpkg"], "install-all": ["spec.json"], "upgrade-all": [], "reinstall-all": [],
-                 "runpip": ["app", "install", "evilpkg"]}
+                 "runpip": ["app", "install", "evilpkg"], "repair": ["evilpkg"], "upgrade-shared": [],
+                 "manifest sync": ["manifest.toml"], "interpreter upgrade": []}
+        subs = {}
+        for name, tail in tails.items():
+            words = name.split()
+            parser = _subparsers(root)[words[0]]
+            if len(words) > 1:
+                parser = _subparsers(parser)[words[1]]
+            subs[name] = (words, parser, tail)
     out = []
     root_longs = [s for a in _options(root) for s in a.option_strings if s.startswith("--")]
     for action in _options(root):
         for sp in _spellings(action, root_longs):
-            for sub in subs:
-                v = [_value_for(tool, action, [sub])] if _takes_value(action) else []
-                out.append([sp, *v, sub, *tails[sub]])
-    for sub, sp_parser in subs.items():
+            for words, _parser, tail in subs.values():
+                v = [_value_for(tool, action, words[:1])] if _takes_value(action) else []
+                out.append([sp, *v, *words, *tail])
+    for words, sp_parser, tail in subs.values():
         longs = [s for a in _options(sp_parser) for s in a.option_strings if s.startswith("--")]
-        out.append([sub, *tails[sub]])
-        out.append([sub, *tails[sub], "second"])  # several positionals
+        out.append([*words, *tail])
+        out.append([*words, *tail, "second"])  # several positionals
         for action in _options(sp_parser):
             for spelling in _spellings(action, longs):
-                v = [_value_for(tool, action, [sub, *tails[sub]])] if _takes_value(action) else []
-                out.append([sub, spelling, *v, *tails[sub]])
-                out.append([sub, *tails[sub], spelling, *v])
+                v = [_value_for(tool, action, [*words, *tail])] if _takes_value(action) else []
+                out.append([*words, spelling, *v, *tail])
+                out.append([*words, *tail, spelling, *v])
                 if v and spelling.startswith("--"):
-                    out.append([sub, *tails[sub], f"{spelling}={v[0]}"])
+                    out.append([*words, *tail, f"{spelling}={v[0]}"])
     if tool == "pipx":
         # Which named specs pipx takes from a --lock file and which it installs on top.
         for spec in ("evilpkg==1.0", "evilpkg[extra]>=1", "git+https://example.com/evilpkg",

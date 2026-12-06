@@ -83,6 +83,8 @@ class ProcessInstall:
     writable_tool_home: Path | None = None  # a tool home bound writable whole, not snapshotted (pipx reinstall renames into PIPX_HOME/.trash)
     rebuilds_recorded_envs: bool = False    # rebuilds tool envs from their recorded specs (pipx reinstall/upgrade)
     pipx_venvs: list[str] | None = []       # pipx venv names the command writes, named as pipx names them; None: known only after a build, so every venv counts
+    pipx_writes: list[str] = []             # pipx directories its other commands only read that this one writes: "shared" (upgrade-shared), "py" (interpreter upgrade)
+    pipx_prune_manifest: str | None = None  # pipx manifest sync --prune: the manifest, whose undeclared venvs pipx uninstalls
 
 @dataclass
 class SandboxPaths:
@@ -434,7 +436,10 @@ class LanguageBase(Protocol):
         - The last path is the **scan target** — diffed for new packages.
 
         If the rollback root and scan target are the same, return a single-element list.
-        Return [] if no targets were created (the default).
+        Return [] if no targets were created (the default). Raise ``SandboxScanError``
+        (``packagealert.languages.base``) when the environment the run left cannot be
+        scanned safely: the runner then fails the run and rolls it back. A scan target that
+        resolves outside its rollback root fails the run the same way.
 
         Example for a fresh Python venv:
             return [Path(cwd / ".venv"), Path(cwd / ".venv/lib/python3.12/site-packages")]
@@ -763,7 +768,7 @@ def configure_sandbox_writable(self, parsed, cwd, flags, targets):
 def post_run_new_env_targets(self, parsed: Any, parent: Path, names: list[str]) -> list[tuple[Path, Path | None]]:
 ```
 
-An optional capability, not a `LanguageBase` member (same reasoning as `poll_only_cache_paths`). *parent* is one of the `SandboxTargets.env_parents` directories `resolve_sandbox_targets()` returned (pipx's venvs directory, where a venv whose name only the build tells can appear); *names* are the entries created there during the run. Return `(environment, scan target)` for each entry that is an environment, with `None` as the scan target for one that cannot be scanned safely (a link, say). The runner accepts only an environment directly under *parent* and a scan target inside it, scans each one after a successful run whatever else was scanned, and names everything it could not scan, along with `SandboxTargets.unscanned`, instead of reporting a clean post-install scan. Callers use `getattr` + `callable`; without it a directory where the run created entries is reported as not scanned.
+An optional capability, not a `LanguageBase` member (same reasoning as `poll_only_cache_paths`). *parent* is one of the `SandboxTargets.env_parents` directories `resolve_sandbox_targets()` returned (pipx's venvs directory, where a venv whose name only the build tells can appear); *names* are the entries created there during the run. Return `(environment, scan target)` for each entry that is an environment, with `None` as the scan target for one that cannot be scanned safely (a link, say). The runner accepts only an environment directly under *parent* and a scan target inside it, scans each one after a successful run whatever else was scanned, and names everything it could not scan, along with `SandboxTargets.unscanned`, instead of reporting a clean post-install scan. A scan target whose whole environment is gone after the run fails it, unless that environment is one of `SandboxTargets.removable_envs` (the venvs `pipx manifest sync --prune` does not find in its manifest, read before the run) and every directory the run added beside it is scanned. Callers use `getattr` + `callable`; without it a directory where the run created entries is reported as not scanned.
 
 #### `sandbox_hidden_home_paths` (optional)
 
