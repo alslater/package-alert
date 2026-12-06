@@ -427,6 +427,10 @@ class SandboxRunner:
                 return 127
             return 0  # unreachable; satisfies type checker
 
+        if parsed.refusal:
+            # Fail closed: pre-flight cannot check what it cannot name.
+            self._console.print(f"✗ Blocked — {parsed.refusal}.", style="bold red", markup=False)
+            return 1
         try:
             ctx = _Context(argv=argv, parsed=parsed, cwd=cwd)
         except InvalidInvocationDirectory as exc:
@@ -1069,6 +1073,8 @@ class SandboxRunner:
         parsed = _try_parse(argv)
         if parsed is None or parsed.global_install:
             raise CapturedRunError(f"not a recognised project command: {' '.join(argv)}")
+        if parsed.refusal:
+            raise CapturedRunError(parsed.refusal)
         if not self.authorize_captured(argv, cwd=cwd, flags=flags):
             raise CapturedRunError("a pre-run check did not allow these sandbox flags")
         try:
@@ -2701,7 +2707,10 @@ class SandboxRunner:
                 # `--directory` can move away from cwd — resolving against cwd
                 # scanned a different file from the one actually installed.
                 for rf in reading:
-                    req_path = ctx.work_dir / rf
+                    # pipx 1.18.16 and later name the file by Path.resolve(), which drops a
+                    # missing directory before `..` (missing/../reqs.txt) where the kernel
+                    # fails; whenever the kernel opens the file, the resolved path is it.
+                    req_path = Path(os.path.realpath(ctx.work_dir / rf))
                     if req_path.exists():
                         pinned, unpinned = collect_requirements_packages(
                             req_path, visited, ctx.work_dir,
@@ -4017,6 +4026,8 @@ def _try_parse(argv: list[str]) -> ParsedInstall | None:
         install_dirs=list(getattr(pi, "install_dirs", None) or []),
         # getattr default False: a plugin predating this field reads one directory.
         ambiguous_dirs=getattr(pi, "ambiguous_dirs", False) is True,
+        # getattr default None: a plugin predating this field can always tell what a command installs.
+        refusal=refusal if isinstance(refusal := getattr(pi, "refusal", None), str) else None,
         # getattr defaults: a plugin predating these fields binds no tool home whole and
         # rebuilds nothing from recorded specs.
         writable_tool_home=_path_or_none(getattr(pi, "writable_tool_home", None)),

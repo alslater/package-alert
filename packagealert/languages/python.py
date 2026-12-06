@@ -2049,6 +2049,7 @@ class PythonLanguage:
                 lockfile_hint=_LOCKFILE_HINTS.get(result.manager),
                 req_files=result.req_files,
                 req_file_readings=result.req_file_readings,
+                refusal=result.refusal,
                 global_install=global_install,
                 suggested_env=suggested_env,
                 extra_write_home_dirs=result.extra_write_home_dirs,
@@ -2731,7 +2732,10 @@ class PythonLanguage:
             from packagealert.languages.python_fix import pipx_app
             from packagealert.parsers.process_args import _pipx_home
 
-            for checkout in pipx_app.recorded_checkouts(parsed.packages, _pipx_venvs_dir()):
+            # By the venvs the command names (none: every app), not its packages, which include
+            # what --pip-args installs.
+            apps = getattr(parsed, "pipx_venvs", None) or []
+            for checkout in pipx_app.recorded_checkouts(apps, _pipx_venvs_dir()):
                 if (problem := pipx_app.checkout_problem(checkout, _pipx_home(), why=_PIPX_CHECKOUT_WHY)) is not None:
                     return PreRunResult(ok=False, message=f"✗ Blocked — {problem}.")
         # 1. VIRTUAL_ENV cross-project scope check (pip/pipenv/uv, skipped in

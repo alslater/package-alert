@@ -6729,7 +6729,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -6745,7 +6751,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -6760,7 +6772,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -6776,7 +6794,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -6792,7 +6816,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -6807,7 +6837,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -6823,7 +6859,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -6839,7 +6881,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -6854,7 +6902,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -6870,7 +6924,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -6886,7 +6946,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -6901,7 +6967,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -6917,7 +6989,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -6933,7 +7011,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -6948,7 +7032,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -6964,7 +7054,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -6980,7 +7076,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -6995,7 +7097,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -7011,7 +7119,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -7027,7 +7141,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -7042,7 +7162,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -12088,7 +12214,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": "target"
+"target": "target",
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -12105,7 +12237,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": "target"
+"target": "target",
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -12121,7 +12259,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": "target"
+"target": "target",
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -12138,7 +12282,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": "target"
+"target": "target",
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -12155,7 +12305,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": "target"
+"target": "target",
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -12171,7 +12327,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": "target"
+"target": "target",
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -12188,7 +12350,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": "target"
+"target": "target",
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -12205,7 +12373,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": "target"
+"target": "target",
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -12221,7 +12395,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": "target"
+"target": "target",
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -12238,7 +12418,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": "target"
+"target": "target",
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -12255,7 +12441,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": "target"
+"target": "target",
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -12271,7 +12463,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": "target"
+"target": "target",
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -12288,7 +12486,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": "target"
+"target": "target",
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -12305,7 +12509,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": "target"
+"target": "target",
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -12321,7 +12531,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": "target"
+"target": "target",
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -12338,7 +12554,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": "target"
+"target": "target",
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -12355,7 +12577,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": "target"
+"target": "target",
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -12371,7 +12599,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": "target"
+"target": "target",
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -12388,7 +12622,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": "target"
+"target": "target",
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -12405,7 +12645,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": "target"
+"target": "target",
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -12421,7 +12667,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": "target"
+"target": "target",
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -12438,7 +12690,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": "target"
+"target": "target",
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -12455,7 +12713,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": "target"
+"target": "target",
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -12471,7 +12735,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": "target"
+"target": "target",
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -16932,7 +17202,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -16948,7 +17224,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -16963,7 +17245,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -16979,7 +17267,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -16995,7 +17289,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -17010,7 +17310,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -17026,7 +17332,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -17042,7 +17354,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -17057,7 +17375,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -17073,7 +17397,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -17089,7 +17419,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -17104,7 +17440,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -17120,7 +17462,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -17136,7 +17484,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -17151,7 +17505,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -17167,7 +17527,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -17183,7 +17549,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -17198,7 +17570,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -17214,7 +17592,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -17230,7 +17614,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -17245,7 +17635,13 @@
 "evilpkg"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -25014,7 +25410,13 @@
 "cmd": "install-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -25028,7 +25430,13 @@
 "cmd": "install-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -25041,7 +25449,13 @@
 "cmd": "install-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -25055,7 +25469,13 @@
 "cmd": "install-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -25069,7 +25489,13 @@
 "cmd": "install-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -25082,7 +25508,13 @@
 "cmd": "install-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -25096,7 +25528,13 @@
 "cmd": "install-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -25110,7 +25548,13 @@
 "cmd": "install-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -25123,7 +25567,13 @@
 "cmd": "install-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -25137,7 +25587,13 @@
 "cmd": "install-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -25151,7 +25607,13 @@
 "cmd": "install-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -25164,7 +25626,13 @@
 "cmd": "install-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -25178,7 +25646,13 @@
 "cmd": "install-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -25192,7 +25666,13 @@
 "cmd": "install-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -25205,7 +25685,13 @@
 "cmd": "install-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -25219,7 +25705,13 @@
 "cmd": "install-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -25233,7 +25725,13 @@
 "cmd": "install-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -25246,7 +25744,13 @@
 "cmd": "install-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -25260,7 +25764,13 @@
 "cmd": "install-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -25274,7 +25784,13 @@
 "cmd": "install-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -25287,7 +25803,13 @@
 "cmd": "install-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -28176,7 +28698,13 @@
 "cmd": "upgrade-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -28189,7 +28717,13 @@
 "cmd": "upgrade-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -28201,7 +28735,13 @@
 "cmd": "upgrade-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -28214,7 +28754,13 @@
 "cmd": "upgrade-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -28227,7 +28773,13 @@
 "cmd": "upgrade-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -28239,7 +28791,13 @@
 "cmd": "upgrade-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -28252,7 +28810,13 @@
 "cmd": "upgrade-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -28265,7 +28829,13 @@
 "cmd": "upgrade-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -28277,7 +28847,13 @@
 "cmd": "upgrade-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -28290,7 +28866,13 @@
 "cmd": "upgrade-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -28303,7 +28885,13 @@
 "cmd": "upgrade-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -28315,7 +28903,13 @@
 "cmd": "upgrade-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -28328,7 +28922,13 @@
 "cmd": "upgrade-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -28341,7 +28941,13 @@
 "cmd": "upgrade-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -28353,7 +28959,13 @@
 "cmd": "upgrade-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -28366,7 +28978,13 @@
 "cmd": "upgrade-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -28379,7 +28997,13 @@
 "cmd": "upgrade-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -28391,7 +29015,13 @@
 "cmd": "upgrade-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -28404,7 +29034,13 @@
 "cmd": "upgrade-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -28417,7 +29053,13 @@
 "cmd": "upgrade-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -28429,7 +29071,13 @@
 "cmd": "upgrade-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -28442,7 +29090,13 @@
 "cmd": "upgrade-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -28455,7 +29109,13 @@
 "cmd": "upgrade-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -28467,7 +29127,13 @@
 "cmd": "upgrade-all",
 "packages": [],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -36247,7 +36913,13 @@
 "pip"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -36262,7 +36934,13 @@
 "pip"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -36276,7 +36954,13 @@
 "pip"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -36291,7 +36975,13 @@
 "pip"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -36306,7 +36996,13 @@
 "pip"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -36320,7 +37016,13 @@
 "pip"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -36335,7 +37037,13 @@
 "pip"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -36350,7 +37058,13 @@
 "pip"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -36364,7 +37078,13 @@
 "pip"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -36379,7 +37099,13 @@
 "pip"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -36394,7 +37120,13 @@
 "pip"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -36408,7 +37140,13 @@
 "pip"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -36423,7 +37161,13 @@
 "pip"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -36438,7 +37182,13 @@
 "pip"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -36452,7 +37202,13 @@
 "pip"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -36467,7 +37223,13 @@
 "pip"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -36482,7 +37244,13 @@
 "pip"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -36496,7 +37264,13 @@
 "pip"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -36511,7 +37285,13 @@
 "pip"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -36526,7 +37306,13 @@
 "pip"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -36540,7 +37326,13 @@
 "pip"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -36555,7 +37347,13 @@
 "pip"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -36570,7 +37368,13 @@
 "pip"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -36584,7 +37388,13 @@
 "pip"
 ],
 "req_files": [],
-"target": null
+"target": null,
+"pip_args": [
+"VAL"
+],
+"pip_args_normalised": [
+"VAL"
+]
 }
 ],
 [
@@ -39880,6 +40690,8407 @@
 "pylock.toml"
 ],
 "target": null
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args",
+"evilpkg==1.0"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg==1.0"
+],
+"pip_args_normalised": [
+"evilpkg==1.0"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=evilpkg==1.0"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg==1.0"
+],
+"pip_args_normalised": [
+"evilpkg==1.0"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args",
+"-r reqs.txt"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=-r reqs.txt"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args",
+"-r /abs/reqs.txt"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"/abs/reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/abs/reqs.txt"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=-r /abs/reqs.txt"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"/abs/reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/abs/reqs.txt"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args",
+"--requirement=reqs.txt other"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirement=reqs.txt",
+"other"
+],
+"pip_args_normalised": [
+"--requirement=/CWD/reqs.txt",
+"other"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=--requirement=reqs.txt other"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirement=reqs.txt",
+"other"
+],
+"pip_args_normalised": [
+"--requirement=/CWD/reqs.txt",
+"other"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args",
+"--index-url https://example.com/simple evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=--index-url https://example.com/simple evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args",
+"'evilpkg other'"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg",
+"other"
+],
+"pip_args_normalised": [
+"evilpkg",
+"other"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args='evilpkg other'"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg",
+"other"
+],
+"pip_args_normalised": [
+"evilpkg",
+"other"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args",
+"evilpkg #note"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg",
+"#note"
+],
+"pip_args_normalised": [
+"evilpkg",
+"#note"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=evilpkg #note"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg",
+"#note"
+],
+"pip_args_normalised": [
+"evilpkg",
+"#note"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=--no-deps"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--no-deps"
+],
+"pip_args_normalised": [
+"--no-deps"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args",
+"-c c.txt"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-c",
+"c.txt"
+],
+"pip_args_normalised": [
+"-c",
+"/CWD/c.txt"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=-c c.txt"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-c",
+"c.txt"
+],
+"pip_args_normalised": [
+"-c",
+"/CWD/c.txt"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=-e git+https://example.com/evilpkg#egg=evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-e",
+"git+https://example.com/evilpkg#egg=evilpkg"
+],
+"pip_args_normalised": [
+"-e",
+"git+https://example.com/evilpkg#egg=evilpkg"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args",
+"\"unterminated"
+],
+{
+"cmd": null,
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=\"unterminated"
+],
+{
+"cmd": null,
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args",
+"-p 3.12 evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-p",
+"3.12",
+"evilpkg"
+],
+"pip_args_normalised": [
+"-p",
+"3.12",
+"evilpkg"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=-p 3.12 evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-p",
+"3.12",
+"evilpkg"
+],
+"pip_args_normalised": [
+"-p",
+"3.12",
+"evilpkg"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args",
+"--dry-run evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--dry-run",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--dry-run",
+"evilpkg"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=--dry-run evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--dry-run",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--dry-run",
+"evilpkg"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=-qr reqs.txt"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-qr",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-q",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=-qrreqs.txt evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-qrreqs.txt",
+"evilpkg"
+],
+"pip_args_normalised": [
+"-q",
+"-r/CWD/reqs.txt",
+"evilpkg"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=-Ir=reqs.txt"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-Ir=reqs.txt"
+],
+"pip_args_normalised": [
+"-I",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=-r=reqs.txt"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r=reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args",
+"-r ~/reqs.txt"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"~/reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/HOME/reqs.txt"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=-r ~/reqs.txt"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"~/reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/HOME/reqs.txt"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args",
+"--editable evilpkg==1.0"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--editable",
+"evilpkg==1.0"
+],
+"pip_args_normalised": [
+"--editable",
+"evilpkg==1.0"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=--editable evilpkg==1.0"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--editable",
+"evilpkg==1.0"
+],
+"pip_args_normalised": [
+"--editable",
+"evilpkg==1.0"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args",
+"--directory sub -r reqs.txt"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--directory",
+"sub",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--directory",
+"/CWD/sub",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=--directory sub -r reqs.txt"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--directory",
+"sub",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--directory",
+"/CWD/sub",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=-r-q"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r-q"
+],
+"pip_args_normalised": [
+"-r/CWD/-q"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=-r-qq"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r-qq"
+],
+"pip_args_normalised": [
+"-r/CWD/-qq"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=-r--quiet"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r--quiet"
+],
+"pip_args_normalised": [
+"-r/CWD/--quiet"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=-qr-q"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-qr-q"
+],
+"pip_args_normalised": [
+"-q",
+"-r/CWD/-q"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args",
+"-r -q reqs.txt"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"-q",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/CWD/-q",
+"reqs.txt"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=-r -q reqs.txt"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"-q",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/CWD/-q",
+"reqs.txt"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=-q -r reqs.txt"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-q",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-q",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args",
+"--editable -r reqs.txt"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--editable",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable",
+"-r",
+"reqs.txt"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=--editable -r reqs.txt"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--editable",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable",
+"-r",
+"reqs.txt"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args",
+"--edit -r reqs.txt"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--edit",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable",
+"-r",
+"reqs.txt"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=--edit -r reqs.txt"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--edit",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable",
+"-r",
+"reqs.txt"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=--edit=evilpkg -r reqs.txt"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--edit=evilpkg",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable=evilpkg",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args",
+"--ind https://example.com/simple evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--ind",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=--ind https://example.com/simple evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--ind",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args",
+"--index https://example.com/simple evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--index",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=--index https://example.com/simple evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--index",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args",
+"--req reqs.txt"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--req",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--req",
+"reqs.txt"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=--req reqs.txt"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--req",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--req",
+"reqs.txt"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args",
+"--requirem reqs.txt"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--requirem",
+"reqs.txt"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=--requirem reqs.txt"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--requirem",
+"reqs.txt"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args",
+"--requirem -qrx"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"-qrx"
+],
+"pip_args_normalised": [
+"--requirem",
+"-qrx"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=--requirem -qrx"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"-qrx"
+],
+"pip_args_normalised": [
+"--requirem",
+"-qrx"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args",
+"--requirem -r x"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"-r",
+"x"
+],
+"pip_args_normalised": [
+"--requirem",
+"-r",
+"x"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=--requirem -r x"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"-r",
+"x"
+],
+"pip_args_normalised": [
+"--requirem",
+"-r",
+"x"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args",
+"--requirements reqs.txt"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirements",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--requirements",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=--requirements reqs.txt"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirements",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--requirements",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args=-r"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r"
+],
+"pip_args_normalised": [
+"-r"
+]
+}
+],
+[
+[
+"install",
+"evilpkg",
+"--pip-args",
+"first",
+"--pip-args",
+"second"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"second"
+],
+"pip_args_normalised": [
+"second"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args",
+"evilpkg==1.0"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"evilpkg==1.0"
+],
+"pip_args_normalised": [
+"evilpkg==1.0"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=evilpkg==1.0"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"evilpkg==1.0"
+],
+"pip_args_normalised": [
+"evilpkg==1.0"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=-r reqs.txt"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=-r /abs/reqs.txt"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"-r",
+"/abs/reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/abs/reqs.txt"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=--requirement=reqs.txt other"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"--requirement=reqs.txt",
+"other"
+],
+"pip_args_normalised": [
+"--requirement=/CWD/reqs.txt",
+"other"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args",
+"--index-url https://example.com/simple evilpkg"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=--index-url https://example.com/simple evilpkg"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args",
+"'evilpkg other'"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"evilpkg",
+"other"
+],
+"pip_args_normalised": [
+"evilpkg",
+"other"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args='evilpkg other'"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"evilpkg",
+"other"
+],
+"pip_args_normalised": [
+"evilpkg",
+"other"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args",
+"evilpkg #note"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"evilpkg",
+"#note"
+],
+"pip_args_normalised": [
+"evilpkg",
+"#note"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=evilpkg #note"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"evilpkg",
+"#note"
+],
+"pip_args_normalised": [
+"evilpkg",
+"#note"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=--no-deps"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"--no-deps"
+],
+"pip_args_normalised": [
+"--no-deps"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args",
+"-c c.txt"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"-c",
+"c.txt"
+],
+"pip_args_normalised": [
+"-c",
+"/CWD/c.txt"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=-c c.txt"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"-c",
+"c.txt"
+],
+"pip_args_normalised": [
+"-c",
+"/CWD/c.txt"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=-e git+https://example.com/evilpkg#egg=evilpkg"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"-e",
+"git+https://example.com/evilpkg#egg=evilpkg"
+],
+"pip_args_normalised": [
+"-e",
+"git+https://example.com/evilpkg#egg=evilpkg"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args",
+"\"unterminated"
+],
+{
+"cmd": null,
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target"
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=\"unterminated"
+],
+{
+"cmd": null,
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target"
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args",
+"-p 3.12 evilpkg"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"-p",
+"3.12",
+"evilpkg"
+],
+"pip_args_normalised": [
+"-p",
+"3.12",
+"evilpkg"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=-p 3.12 evilpkg"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"-p",
+"3.12",
+"evilpkg"
+],
+"pip_args_normalised": [
+"-p",
+"3.12",
+"evilpkg"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args",
+"--dry-run evilpkg"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"--dry-run",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--dry-run",
+"evilpkg"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=--dry-run evilpkg"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"--dry-run",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--dry-run",
+"evilpkg"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=-qr reqs.txt"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"-qr",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-q",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=-qrreqs.txt evilpkg"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"-qrreqs.txt",
+"evilpkg"
+],
+"pip_args_normalised": [
+"-q",
+"-r/CWD/reqs.txt",
+"evilpkg"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=-Ir=reqs.txt"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"-Ir=reqs.txt"
+],
+"pip_args_normalised": [
+"-I",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=-r=reqs.txt"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"-r=reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=-r ~/reqs.txt"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"-r",
+"~/reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/HOME/reqs.txt"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args",
+"--editable evilpkg==1.0"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"--editable",
+"evilpkg==1.0"
+],
+"pip_args_normalised": [
+"--editable",
+"evilpkg==1.0"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=--editable evilpkg==1.0"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"--editable",
+"evilpkg==1.0"
+],
+"pip_args_normalised": [
+"--editable",
+"evilpkg==1.0"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args",
+"--directory sub -r reqs.txt"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"--directory",
+"sub",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--directory",
+"/CWD/sub",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=--directory sub -r reqs.txt"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"--directory",
+"sub",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--directory",
+"/CWD/sub",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=-r-q"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"-r-q"
+],
+"pip_args_normalised": [
+"-r/CWD/-q"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=-r-qq"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"-r-qq"
+],
+"pip_args_normalised": [
+"-r/CWD/-qq"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=-r--quiet"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"-r--quiet"
+],
+"pip_args_normalised": [
+"-r/CWD/--quiet"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=-qr-q"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"-qr-q"
+],
+"pip_args_normalised": [
+"-q",
+"-r/CWD/-q"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=-r -q reqs.txt"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"-r",
+"-q",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/CWD/-q",
+"reqs.txt"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=-q -r reqs.txt"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"-q",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-q",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args",
+"--editable -r reqs.txt"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"--editable",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable",
+"-r",
+"reqs.txt"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=--editable -r reqs.txt"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"--editable",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable",
+"-r",
+"reqs.txt"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args",
+"--edit -r reqs.txt"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"--edit",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable",
+"-r",
+"reqs.txt"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=--edit -r reqs.txt"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"--edit",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable",
+"-r",
+"reqs.txt"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=--edit=evilpkg -r reqs.txt"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"--edit=evilpkg",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable=evilpkg",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args",
+"--ind https://example.com/simple evilpkg"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"--ind",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=--ind https://example.com/simple evilpkg"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"--ind",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args",
+"--index https://example.com/simple evilpkg"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"--index",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=--index https://example.com/simple evilpkg"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"--index",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args",
+"--req reqs.txt"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"--req",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--req",
+"reqs.txt"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=--req reqs.txt"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"--req",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--req",
+"reqs.txt"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args",
+"--requirem reqs.txt"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"--requirem",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--requirem",
+"reqs.txt"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=--requirem reqs.txt"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"--requirem",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--requirem",
+"reqs.txt"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args",
+"--requirem -qrx"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"--requirem",
+"-qrx"
+],
+"pip_args_normalised": [
+"--requirem",
+"-qrx"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=--requirem -qrx"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"--requirem",
+"-qrx"
+],
+"pip_args_normalised": [
+"--requirem",
+"-qrx"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args",
+"--requirem -r x"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"--requirem",
+"-r",
+"x"
+],
+"pip_args_normalised": [
+"--requirem",
+"-r",
+"x"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=--requirem -r x"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"--requirem",
+"-r",
+"x"
+],
+"pip_args_normalised": [
+"--requirem",
+"-r",
+"x"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args",
+"--requirements reqs.txt"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"--requirements",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--requirements",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=--requirements reqs.txt"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"--requirements",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--requirements",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args=-r"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"-r"
+],
+"pip_args_normalised": [
+"-r"
+]
+}
+],
+[
+[
+"inject",
+"target",
+"evilpkg",
+"--pip-args",
+"first",
+"--pip-args",
+"second"
+],
+{
+"cmd": "inject",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": "target",
+"pip_args": [
+"second"
+],
+"pip_args_normalised": [
+"second"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args",
+"evilpkg==1.0"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg==1.0"
+],
+"pip_args_normalised": [
+"evilpkg==1.0"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=evilpkg==1.0"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg==1.0"
+],
+"pip_args_normalised": [
+"evilpkg==1.0"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args",
+"-r reqs.txt"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=-r reqs.txt"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args",
+"-r /abs/reqs.txt"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"/abs/reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/abs/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=-r /abs/reqs.txt"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"/abs/reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/abs/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args",
+"--requirement=reqs.txt other"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirement=reqs.txt",
+"other"
+],
+"pip_args_normalised": [
+"--requirement=/CWD/reqs.txt",
+"other"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=--requirement=reqs.txt other"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirement=reqs.txt",
+"other"
+],
+"pip_args_normalised": [
+"--requirement=/CWD/reqs.txt",
+"other"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args",
+"--index-url https://example.com/simple evilpkg"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=--index-url https://example.com/simple evilpkg"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args",
+"'evilpkg other'"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg",
+"other"
+],
+"pip_args_normalised": [
+"evilpkg",
+"other"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args='evilpkg other'"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg",
+"other"
+],
+"pip_args_normalised": [
+"evilpkg",
+"other"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args",
+"evilpkg #note"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg",
+"#note"
+],
+"pip_args_normalised": [
+"evilpkg",
+"#note"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=evilpkg #note"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg",
+"#note"
+],
+"pip_args_normalised": [
+"evilpkg",
+"#note"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=--no-deps"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--no-deps"
+],
+"pip_args_normalised": [
+"--no-deps"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args",
+"-c c.txt"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-c",
+"c.txt"
+],
+"pip_args_normalised": [
+"-c",
+"/CWD/c.txt"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=-c c.txt"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-c",
+"c.txt"
+],
+"pip_args_normalised": [
+"-c",
+"/CWD/c.txt"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=-e git+https://example.com/evilpkg#egg=evilpkg"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-e",
+"git+https://example.com/evilpkg#egg=evilpkg"
+],
+"pip_args_normalised": [
+"-e",
+"git+https://example.com/evilpkg#egg=evilpkg"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args",
+"\"unterminated"
+],
+{
+"cmd": null,
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=\"unterminated"
+],
+{
+"cmd": null,
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args",
+"-p 3.12 evilpkg"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-p",
+"3.12",
+"evilpkg"
+],
+"pip_args_normalised": [
+"-p",
+"3.12",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=-p 3.12 evilpkg"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-p",
+"3.12",
+"evilpkg"
+],
+"pip_args_normalised": [
+"-p",
+"3.12",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args",
+"--dry-run evilpkg"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--dry-run",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--dry-run",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=--dry-run evilpkg"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--dry-run",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--dry-run",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=-qr reqs.txt"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-qr",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-q",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=-qrreqs.txt evilpkg"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-qrreqs.txt",
+"evilpkg"
+],
+"pip_args_normalised": [
+"-q",
+"-r/CWD/reqs.txt",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=-Ir=reqs.txt"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-Ir=reqs.txt"
+],
+"pip_args_normalised": [
+"-I",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=-r=reqs.txt"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r=reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args",
+"-r ~/reqs.txt"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"~/reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/HOME/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=-r ~/reqs.txt"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"~/reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/HOME/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args",
+"--editable evilpkg==1.0"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--editable",
+"evilpkg==1.0"
+],
+"pip_args_normalised": [
+"--editable",
+"evilpkg==1.0"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=--editable evilpkg==1.0"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--editable",
+"evilpkg==1.0"
+],
+"pip_args_normalised": [
+"--editable",
+"evilpkg==1.0"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args",
+"--directory sub -r reqs.txt"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--directory",
+"sub",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--directory",
+"/CWD/sub",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=--directory sub -r reqs.txt"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--directory",
+"sub",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--directory",
+"/CWD/sub",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=-r-q"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r-q"
+],
+"pip_args_normalised": [
+"-r/CWD/-q"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=-r-qq"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r-qq"
+],
+"pip_args_normalised": [
+"-r/CWD/-qq"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=-r--quiet"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r--quiet"
+],
+"pip_args_normalised": [
+"-r/CWD/--quiet"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=-qr-q"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-qr-q"
+],
+"pip_args_normalised": [
+"-q",
+"-r/CWD/-q"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args",
+"-r -q reqs.txt"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"-q",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/CWD/-q",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=-r -q reqs.txt"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"-q",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/CWD/-q",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=-q -r reqs.txt"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-q",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-q",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args",
+"--editable -r reqs.txt"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--editable",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable",
+"-r",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=--editable -r reqs.txt"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--editable",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable",
+"-r",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args",
+"--edit -r reqs.txt"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--edit",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable",
+"-r",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=--edit -r reqs.txt"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--edit",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable",
+"-r",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=--edit=evilpkg -r reqs.txt"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--edit=evilpkg",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable=evilpkg",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args",
+"--ind https://example.com/simple evilpkg"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--ind",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=--ind https://example.com/simple evilpkg"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--ind",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args",
+"--index https://example.com/simple evilpkg"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--index",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=--index https://example.com/simple evilpkg"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--index",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args",
+"--req reqs.txt"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--req",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--req",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=--req reqs.txt"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--req",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--req",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args",
+"--requirem reqs.txt"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--requirem",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=--requirem reqs.txt"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--requirem",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args",
+"--requirem -qrx"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"-qrx"
+],
+"pip_args_normalised": [
+"--requirem",
+"-qrx"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=--requirem -qrx"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"-qrx"
+],
+"pip_args_normalised": [
+"--requirem",
+"-qrx"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args",
+"--requirem -r x"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"-r",
+"x"
+],
+"pip_args_normalised": [
+"--requirem",
+"-r",
+"x"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=--requirem -r x"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"-r",
+"x"
+],
+"pip_args_normalised": [
+"--requirem",
+"-r",
+"x"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args",
+"--requirements reqs.txt"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirements",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--requirements",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=--requirements reqs.txt"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirements",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--requirements",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args=-r"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r"
+],
+"pip_args_normalised": [
+"-r"
+]
+}
+],
+[
+[
+"upgrade",
+"evilpkg",
+"--pip-args",
+"first",
+"--pip-args",
+"second"
+],
+{
+"cmd": "upgrade",
+"packages": [
+"evilpkg"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"second"
+],
+"pip_args_normalised": [
+"second"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args",
+"evilpkg==1.0"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg==1.0"
+],
+"pip_args_normalised": [
+"evilpkg==1.0"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=evilpkg==1.0"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg==1.0"
+],
+"pip_args_normalised": [
+"evilpkg==1.0"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args",
+"-r reqs.txt"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=-r reqs.txt"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args",
+"-r /abs/reqs.txt"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"/abs/reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/abs/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=-r /abs/reqs.txt"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"/abs/reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/abs/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args",
+"--requirement=reqs.txt other"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirement=reqs.txt",
+"other"
+],
+"pip_args_normalised": [
+"--requirement=/CWD/reqs.txt",
+"other"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=--requirement=reqs.txt other"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirement=reqs.txt",
+"other"
+],
+"pip_args_normalised": [
+"--requirement=/CWD/reqs.txt",
+"other"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args",
+"--index-url https://example.com/simple evilpkg"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=--index-url https://example.com/simple evilpkg"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args",
+"'evilpkg other'"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg",
+"other"
+],
+"pip_args_normalised": [
+"evilpkg",
+"other"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args='evilpkg other'"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg",
+"other"
+],
+"pip_args_normalised": [
+"evilpkg",
+"other"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args",
+"evilpkg #note"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg",
+"#note"
+],
+"pip_args_normalised": [
+"evilpkg",
+"#note"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=evilpkg #note"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg",
+"#note"
+],
+"pip_args_normalised": [
+"evilpkg",
+"#note"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=--no-deps"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--no-deps"
+],
+"pip_args_normalised": [
+"--no-deps"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args",
+"-c c.txt"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-c",
+"c.txt"
+],
+"pip_args_normalised": [
+"-c",
+"/CWD/c.txt"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=-c c.txt"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-c",
+"c.txt"
+],
+"pip_args_normalised": [
+"-c",
+"/CWD/c.txt"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=-e git+https://example.com/evilpkg#egg=evilpkg"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-e",
+"git+https://example.com/evilpkg#egg=evilpkg"
+],
+"pip_args_normalised": [
+"-e",
+"git+https://example.com/evilpkg#egg=evilpkg"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args",
+"\"unterminated"
+],
+{
+"cmd": null,
+"packages": [],
+"req_files": [],
+"target": null
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=\"unterminated"
+],
+{
+"cmd": null,
+"packages": [],
+"req_files": [],
+"target": null
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args",
+"-p 3.12 evilpkg"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-p",
+"3.12",
+"evilpkg"
+],
+"pip_args_normalised": [
+"-p",
+"3.12",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=-p 3.12 evilpkg"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-p",
+"3.12",
+"evilpkg"
+],
+"pip_args_normalised": [
+"-p",
+"3.12",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args",
+"--dry-run evilpkg"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--dry-run",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--dry-run",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=--dry-run evilpkg"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--dry-run",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--dry-run",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=-qr reqs.txt"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-qr",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-q",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=-qrreqs.txt evilpkg"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-qrreqs.txt",
+"evilpkg"
+],
+"pip_args_normalised": [
+"-q",
+"-r/CWD/reqs.txt",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=-Ir=reqs.txt"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-Ir=reqs.txt"
+],
+"pip_args_normalised": [
+"-I",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=-r=reqs.txt"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r=reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args",
+"-r ~/reqs.txt"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"~/reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/HOME/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=-r ~/reqs.txt"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"~/reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/HOME/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args",
+"--editable evilpkg==1.0"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--editable",
+"evilpkg==1.0"
+],
+"pip_args_normalised": [
+"--editable",
+"evilpkg==1.0"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=--editable evilpkg==1.0"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--editable",
+"evilpkg==1.0"
+],
+"pip_args_normalised": [
+"--editable",
+"evilpkg==1.0"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args",
+"--directory sub -r reqs.txt"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--directory",
+"sub",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--directory",
+"/CWD/sub",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=--directory sub -r reqs.txt"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--directory",
+"sub",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--directory",
+"/CWD/sub",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=-r-q"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r-q"
+],
+"pip_args_normalised": [
+"-r/CWD/-q"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=-r-qq"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r-qq"
+],
+"pip_args_normalised": [
+"-r/CWD/-qq"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=-r--quiet"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r--quiet"
+],
+"pip_args_normalised": [
+"-r/CWD/--quiet"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=-qr-q"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-qr-q"
+],
+"pip_args_normalised": [
+"-q",
+"-r/CWD/-q"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args",
+"-r -q reqs.txt"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"-q",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/CWD/-q",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=-r -q reqs.txt"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"-q",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/CWD/-q",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=-q -r reqs.txt"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-q",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-q",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args",
+"--editable -r reqs.txt"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--editable",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable",
+"-r",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=--editable -r reqs.txt"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--editable",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable",
+"-r",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args",
+"--edit -r reqs.txt"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--edit",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable",
+"-r",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=--edit -r reqs.txt"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--edit",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable",
+"-r",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=--edit=evilpkg -r reqs.txt"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--edit=evilpkg",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable=evilpkg",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args",
+"--ind https://example.com/simple evilpkg"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--ind",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=--ind https://example.com/simple evilpkg"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--ind",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args",
+"--index https://example.com/simple evilpkg"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--index",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=--index https://example.com/simple evilpkg"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--index",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args",
+"--req reqs.txt"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--req",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--req",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=--req reqs.txt"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--req",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--req",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args",
+"--requirem reqs.txt"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--requirem",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=--requirem reqs.txt"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--requirem",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args",
+"--requirem -qrx"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"-qrx"
+],
+"pip_args_normalised": [
+"--requirem",
+"-qrx"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=--requirem -qrx"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"-qrx"
+],
+"pip_args_normalised": [
+"--requirem",
+"-qrx"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args",
+"--requirem -r x"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"-r",
+"x"
+],
+"pip_args_normalised": [
+"--requirem",
+"-r",
+"x"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=--requirem -r x"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"-r",
+"x"
+],
+"pip_args_normalised": [
+"--requirem",
+"-r",
+"x"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args",
+"--requirements reqs.txt"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirements",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--requirements",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=--requirements reqs.txt"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirements",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--requirements",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args=-r"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r"
+],
+"pip_args_normalised": [
+"-r"
+]
+}
+],
+[
+[
+"upgrade-all",
+"--pip-args",
+"first",
+"--pip-args",
+"second"
+],
+{
+"cmd": "upgrade-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"second"
+],
+"pip_args_normalised": [
+"second"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args",
+"evilpkg==1.0"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg==1.0"
+],
+"pip_args_normalised": [
+"evilpkg==1.0"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=evilpkg==1.0"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg==1.0"
+],
+"pip_args_normalised": [
+"evilpkg==1.0"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args",
+"-r reqs.txt"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=-r reqs.txt"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args",
+"-r /abs/reqs.txt"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"/abs/reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/abs/reqs.txt"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=-r /abs/reqs.txt"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"/abs/reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/abs/reqs.txt"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args",
+"--requirement=reqs.txt other"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirement=reqs.txt",
+"other"
+],
+"pip_args_normalised": [
+"--requirement=/CWD/reqs.txt",
+"other"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=--requirement=reqs.txt other"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirement=reqs.txt",
+"other"
+],
+"pip_args_normalised": [
+"--requirement=/CWD/reqs.txt",
+"other"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args",
+"--index-url https://example.com/simple evilpkg"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=--index-url https://example.com/simple evilpkg"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args",
+"'evilpkg other'"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg",
+"other"
+],
+"pip_args_normalised": [
+"evilpkg",
+"other"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args='evilpkg other'"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg",
+"other"
+],
+"pip_args_normalised": [
+"evilpkg",
+"other"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args",
+"evilpkg #note"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg",
+"#note"
+],
+"pip_args_normalised": [
+"evilpkg",
+"#note"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=evilpkg #note"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg",
+"#note"
+],
+"pip_args_normalised": [
+"evilpkg",
+"#note"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=--no-deps"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--no-deps"
+],
+"pip_args_normalised": [
+"--no-deps"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args",
+"-c c.txt"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-c",
+"c.txt"
+],
+"pip_args_normalised": [
+"-c",
+"/CWD/c.txt"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=-c c.txt"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-c",
+"c.txt"
+],
+"pip_args_normalised": [
+"-c",
+"/CWD/c.txt"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=-e git+https://example.com/evilpkg#egg=evilpkg"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-e",
+"git+https://example.com/evilpkg#egg=evilpkg"
+],
+"pip_args_normalised": [
+"-e",
+"git+https://example.com/evilpkg#egg=evilpkg"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args",
+"\"unterminated"
+],
+{
+"cmd": null,
+"packages": [],
+"req_files": [],
+"target": null
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=\"unterminated"
+],
+{
+"cmd": null,
+"packages": [],
+"req_files": [],
+"target": null
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args",
+"-p 3.12 evilpkg"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-p",
+"3.12",
+"evilpkg"
+],
+"pip_args_normalised": [
+"-p",
+"3.12",
+"evilpkg"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=-p 3.12 evilpkg"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-p",
+"3.12",
+"evilpkg"
+],
+"pip_args_normalised": [
+"-p",
+"3.12",
+"evilpkg"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args",
+"--dry-run evilpkg"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--dry-run",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--dry-run",
+"evilpkg"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=--dry-run evilpkg"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--dry-run",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--dry-run",
+"evilpkg"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=-qr reqs.txt"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-qr",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-q",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=-qrreqs.txt evilpkg"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-qrreqs.txt",
+"evilpkg"
+],
+"pip_args_normalised": [
+"-q",
+"-r/CWD/reqs.txt",
+"evilpkg"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=-Ir=reqs.txt"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-Ir=reqs.txt"
+],
+"pip_args_normalised": [
+"-I",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=-r=reqs.txt"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r=reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args",
+"-r ~/reqs.txt"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"~/reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/HOME/reqs.txt"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=-r ~/reqs.txt"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"~/reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/HOME/reqs.txt"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args",
+"--editable evilpkg==1.0"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--editable",
+"evilpkg==1.0"
+],
+"pip_args_normalised": [
+"--editable",
+"evilpkg==1.0"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=--editable evilpkg==1.0"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--editable",
+"evilpkg==1.0"
+],
+"pip_args_normalised": [
+"--editable",
+"evilpkg==1.0"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args",
+"--directory sub -r reqs.txt"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--directory",
+"sub",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--directory",
+"/CWD/sub",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=--directory sub -r reqs.txt"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--directory",
+"sub",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--directory",
+"/CWD/sub",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=-r-q"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r-q"
+],
+"pip_args_normalised": [
+"-r/CWD/-q"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=-r-qq"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r-qq"
+],
+"pip_args_normalised": [
+"-r/CWD/-qq"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=-r--quiet"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r--quiet"
+],
+"pip_args_normalised": [
+"-r/CWD/--quiet"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=-qr-q"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-qr-q"
+],
+"pip_args_normalised": [
+"-q",
+"-r/CWD/-q"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args",
+"-r -q reqs.txt"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"-q",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/CWD/-q",
+"reqs.txt"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=-r -q reqs.txt"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"-q",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/CWD/-q",
+"reqs.txt"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=-q -r reqs.txt"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-q",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-q",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args",
+"--editable -r reqs.txt"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--editable",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable",
+"-r",
+"reqs.txt"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=--editable -r reqs.txt"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--editable",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable",
+"-r",
+"reqs.txt"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args",
+"--edit -r reqs.txt"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--edit",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable",
+"-r",
+"reqs.txt"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=--edit -r reqs.txt"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--edit",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable",
+"-r",
+"reqs.txt"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=--edit=evilpkg -r reqs.txt"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--edit=evilpkg",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable=evilpkg",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args",
+"--ind https://example.com/simple evilpkg"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--ind",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=--ind https://example.com/simple evilpkg"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--ind",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args",
+"--index https://example.com/simple evilpkg"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--index",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=--index https://example.com/simple evilpkg"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--index",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args",
+"--req reqs.txt"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--req",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--req",
+"reqs.txt"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=--req reqs.txt"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--req",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--req",
+"reqs.txt"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args",
+"--requirem reqs.txt"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--requirem",
+"reqs.txt"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=--requirem reqs.txt"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--requirem",
+"reqs.txt"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args",
+"--requirem -qrx"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"-qrx"
+],
+"pip_args_normalised": [
+"--requirem",
+"-qrx"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=--requirem -qrx"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"-qrx"
+],
+"pip_args_normalised": [
+"--requirem",
+"-qrx"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args",
+"--requirem -r x"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"-r",
+"x"
+],
+"pip_args_normalised": [
+"--requirem",
+"-r",
+"x"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=--requirem -r x"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"-r",
+"x"
+],
+"pip_args_normalised": [
+"--requirem",
+"-r",
+"x"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args",
+"--requirements reqs.txt"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirements",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--requirements",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=--requirements reqs.txt"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirements",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--requirements",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args=-r"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r"
+],
+"pip_args_normalised": [
+"-r"
+]
+}
+],
+[
+[
+"install-all",
+"spec.json",
+"--pip-args",
+"first",
+"--pip-args",
+"second"
+],
+{
+"cmd": "install-all",
+"packages": [],
+"req_files": [],
+"target": null,
+"pip_args": [
+"second"
+],
+"pip_args_normalised": [
+"second"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args",
+"evilpkg==1.0"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg==1.0"
+],
+"pip_args_normalised": [
+"evilpkg==1.0"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=evilpkg==1.0"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg==1.0"
+],
+"pip_args_normalised": [
+"evilpkg==1.0"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args",
+"-r reqs.txt"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=-r reqs.txt"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args",
+"-r /abs/reqs.txt"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"/abs/reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/abs/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=-r /abs/reqs.txt"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"/abs/reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/abs/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args",
+"--requirement=reqs.txt other"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirement=reqs.txt",
+"other"
+],
+"pip_args_normalised": [
+"--requirement=/CWD/reqs.txt",
+"other"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=--requirement=reqs.txt other"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirement=reqs.txt",
+"other"
+],
+"pip_args_normalised": [
+"--requirement=/CWD/reqs.txt",
+"other"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args",
+"--index-url https://example.com/simple evilpkg"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=--index-url https://example.com/simple evilpkg"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args",
+"'evilpkg other'"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg",
+"other"
+],
+"pip_args_normalised": [
+"evilpkg",
+"other"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args='evilpkg other'"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg",
+"other"
+],
+"pip_args_normalised": [
+"evilpkg",
+"other"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args",
+"evilpkg #note"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg",
+"#note"
+],
+"pip_args_normalised": [
+"evilpkg",
+"#note"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=evilpkg #note"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"evilpkg",
+"#note"
+],
+"pip_args_normalised": [
+"evilpkg",
+"#note"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=--no-deps"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--no-deps"
+],
+"pip_args_normalised": [
+"--no-deps"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args",
+"-c c.txt"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-c",
+"c.txt"
+],
+"pip_args_normalised": [
+"-c",
+"/CWD/c.txt"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=-c c.txt"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-c",
+"c.txt"
+],
+"pip_args_normalised": [
+"-c",
+"/CWD/c.txt"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args",
+"-e git+https://example.com/evilpkg#egg=evilpkg"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-e",
+"git+https://example.com/evilpkg#egg=evilpkg"
+],
+"pip_args_normalised": [
+"-e",
+"git+https://example.com/evilpkg#egg=evilpkg"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=-e git+https://example.com/evilpkg#egg=evilpkg"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-e",
+"git+https://example.com/evilpkg#egg=evilpkg"
+],
+"pip_args_normalised": [
+"-e",
+"git+https://example.com/evilpkg#egg=evilpkg"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args",
+"\"unterminated"
+],
+{
+"cmd": null,
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=\"unterminated"
+],
+{
+"cmd": null,
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args",
+"-p 3.12 evilpkg"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-p",
+"3.12",
+"evilpkg"
+],
+"pip_args_normalised": [
+"-p",
+"3.12",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=-p 3.12 evilpkg"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-p",
+"3.12",
+"evilpkg"
+],
+"pip_args_normalised": [
+"-p",
+"3.12",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args",
+"--dry-run evilpkg"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--dry-run",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--dry-run",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=--dry-run evilpkg"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--dry-run",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--dry-run",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=-qr reqs.txt"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-qr",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-q",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=-qrreqs.txt evilpkg"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-qrreqs.txt",
+"evilpkg"
+],
+"pip_args_normalised": [
+"-q",
+"-r/CWD/reqs.txt",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=-Ir=reqs.txt"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-Ir=reqs.txt"
+],
+"pip_args_normalised": [
+"-I",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=-r=reqs.txt"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r=reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args",
+"-r ~/reqs.txt"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"~/reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/HOME/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=-r ~/reqs.txt"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"~/reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/HOME/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args",
+"--editable evilpkg==1.0"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--editable",
+"evilpkg==1.0"
+],
+"pip_args_normalised": [
+"--editable",
+"evilpkg==1.0"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=--editable evilpkg==1.0"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--editable",
+"evilpkg==1.0"
+],
+"pip_args_normalised": [
+"--editable",
+"evilpkg==1.0"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args",
+"--directory sub -r reqs.txt"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--directory",
+"sub",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--directory",
+"/CWD/sub",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=--directory sub -r reqs.txt"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--directory",
+"sub",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--directory",
+"/CWD/sub",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=-r-q"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r-q"
+],
+"pip_args_normalised": [
+"-r/CWD/-q"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=-r-qq"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r-qq"
+],
+"pip_args_normalised": [
+"-r/CWD/-qq"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=-r--quiet"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r--quiet"
+],
+"pip_args_normalised": [
+"-r/CWD/--quiet"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=-qr-q"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-qr-q"
+],
+"pip_args_normalised": [
+"-q",
+"-r/CWD/-q"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args",
+"-r -q reqs.txt"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"-q",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/CWD/-q",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=-r -q reqs.txt"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r",
+"-q",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-r",
+"/CWD/-q",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=-q -r reqs.txt"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-q",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"-q",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args",
+"--editable -r reqs.txt"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--editable",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable",
+"-r",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=--editable -r reqs.txt"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--editable",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable",
+"-r",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args",
+"--edit -r reqs.txt"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--edit",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable",
+"-r",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=--edit -r reqs.txt"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--edit",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable",
+"-r",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args",
+"--edit=evilpkg -r reqs.txt"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--edit=evilpkg",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable=evilpkg",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=--edit=evilpkg -r reqs.txt"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--edit=evilpkg",
+"-r",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--editable=evilpkg",
+"-r",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args",
+"--ind https://example.com/simple evilpkg"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--ind",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=--ind https://example.com/simple evilpkg"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--ind",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index-url",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args",
+"--index https://example.com/simple evilpkg"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--index",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=--index https://example.com/simple evilpkg"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--index",
+"https://example.com/simple",
+"evilpkg"
+],
+"pip_args_normalised": [
+"--index",
+"https://example.com/simple",
+"evilpkg"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args",
+"--req reqs.txt"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--req",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--req",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=--req reqs.txt"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--req",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--req",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args",
+"--requirem reqs.txt"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--requirem",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=--requirem reqs.txt"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--requirem",
+"reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args",
+"--requirem -qrx"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"-qrx"
+],
+"pip_args_normalised": [
+"--requirem",
+"-qrx"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=--requirem -qrx"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"-qrx"
+],
+"pip_args_normalised": [
+"--requirem",
+"-qrx"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args",
+"--requirem -r x"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"-r",
+"x"
+],
+"pip_args_normalised": [
+"--requirem",
+"-r",
+"x"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=--requirem -r x"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirem",
+"-r",
+"x"
+],
+"pip_args_normalised": [
+"--requirem",
+"-r",
+"x"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args",
+"--requirements reqs.txt"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirements",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--requirements",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=--requirements reqs.txt"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"--requirements",
+"reqs.txt"
+],
+"pip_args_normalised": [
+"--requirements",
+"/CWD/reqs.txt"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args=-r"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"-r"
+],
+"pip_args_normalised": [
+"-r"
+]
+}
+],
+[
+[
+"upgrade-shared",
+"--pip-args",
+"first",
+"--pip-args",
+"second"
+],
+{
+"cmd": "upgrade-shared",
+"packages": [
+"pip"
+],
+"req_files": [],
+"target": null,
+"pip_args": [
+"second"
+],
+"pip_args_normalised": [
+"second"
+]
 }
 ],
 [

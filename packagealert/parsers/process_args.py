@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import re
 import shlex
+import urllib.parse
 from collections.abc import Callable, Mapping
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -374,6 +375,59 @@ def _positionals(args: list[str], value_flags: frozenset[str]) -> list[str]:
     return result
 
 
+def _split_short_clusters(
+    args: list[str], value_flags: frozenset[str], known_shorts: frozenset[str], *, clap: bool,
+    expand_long: Callable[[str], str] | None = None, keep_attached: bool = False,
+) -> list[str]:
+    """*args* with each group of short options split into one option per token, as pip's
+    optparse and uv's clap read them: `-qr reqs.txt` is `-q -r reqs.txt`, and a value-taking
+    option ends the group, taking the rest of it (`-qrreqs.txt`) or else the next argument.
+    clap drops an `=` before an attached value (`-r=reqs.txt`), optparse keeps it. A group
+    holding an option the installer does not have is refused by it, so it is kept as typed,
+    as is everything after `--` and the value of a long option. *expand_long* expands a long
+    option's unique abbreviation (optparse), only where it is an option, not an option's value.
+    *keep_attached* leaves a value attached without `=` in its option's token (`-rreqs.txt`),
+    as pipx's normalisation does."""
+    out: list[str] = []
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        i += 1
+        if arg == "--":
+            out.extend(args[i - 1:])
+            break
+        if arg.startswith("--"):
+            if expand_long is not None:
+                arg = expand_long(arg)
+            out.append(arg)
+            if "=" not in arg and arg in value_flags and i < len(args):
+                out.append(args[i])
+                i += 1
+            continue
+        if not arg.startswith("-") or len(arg) < 2:
+            out.append(arg)
+            continue
+        split: list[str] = []
+        for j, letter in enumerate(arg[1:], start=2):
+            short = "-" + letter
+            if short not in known_shorts:
+                split = [arg]
+                break
+            split.append(short)
+            if short in value_flags:
+                if rest := arg[j:]:
+                    if keep_attached and not rest.startswith("="):
+                        split[-1] += rest
+                    else:
+                        split.append(rest[1:] if clap and rest.startswith("=") else rest)
+                elif i < len(args):
+                    split.append(args[i])
+                    i += 1
+                break
+        out.extend(split)
+    return out
+
+
 def _value_flag_args(args: list[str], collect_flags: frozenset[str]) -> list[str]:
     """Return the values consumed by flags in *collect_flags*.
 
@@ -617,6 +671,10 @@ class ParsedInstall:
     # (pnpm 8-9 and 10+ resolve `-C a --prefix b` differently), so no one
     # directory is the one it uses. The sandbox refuses such a command.
     ambiguous_dirs: bool = False
+    # Why what the command installs cannot be told from its arguments (a pipx `--pip-args`
+    # option left without its value takes whatever pipx appends), or None. The sandbox refuses
+    # such a command.
+    refusal: str | None = None
     # A tool manager's home the command writes in several places that must share one mount, so
     # it is bound writable whole and not snapshotted (pipx install/reinstall/reinstall-all rename
     # the old venv into PIPX_HOME/.trash, and lock PIPX_HOME/.shared.lock). None otherwise.
@@ -926,7 +984,7 @@ def parse_pip_args(argv: list[str]) -> ParsedInstall | None:
     # Flags using `--flag=value` form are safe to skip as a single token.
     # Expand abbreviated long options first (`pip install --constr c.txt`).
     args = _canonicalise_long_options(
-        args, _pip_expand_general, _PIP_GLOBAL_VALUE_FLAGS, {"install": _pip_expand_install}
+        args, _pip_expand_general, _PIP_GLOBAL_VALUE_FLAGS, {}
     )
     subcmd_idx = None
     i = 0
@@ -953,7 +1011,12 @@ def parse_pip_args(argv: list[str]) -> ParsedInstall | None:
     packages: list[str] = []
     req_files: list[str] = []
     skip_value_for: str | None = None
-    install_args = args[subcmd_idx + 1:]
+    # Expanded with the install command's abbreviations as its groups are split, so an option's
+    # value (`-r --requirem`, `-qr --requirem`: a file of that name) is never expanded.
+    install_args = _split_short_clusters(
+        args[subcmd_idx + 1:], _PIP_VALUE_FLAGS, _PIP_INSTALL_SHORT_OPTIONS, clap=False,
+        expand_long=_pip_expand_install)
+    dry_run = False
     for pos, arg in enumerate(install_args):
         if arg == "--" and skip_value_for is None:
             # End of options: everything after is a positional (a package).
@@ -965,6 +1028,9 @@ def parse_pip_args(argv: list[str]) -> ParsedInstall | None:
             elif skip_value_for in ("-e", "--editable") and _is_vcs_editable(arg):
                 packages.append(arg)
             skip_value_for = None
+            continue
+        if arg == "--dry-run":
+            dry_run = True
             continue
         if arg in ("-r", "--requirement"):
             skip_value_for = arg
@@ -991,8 +1057,9 @@ def parse_pip_args(argv: list[str]) -> ParsedInstall | None:
         packages.append(arg)
     # `--dry-run` resolves dependencies and reports what would happen without
     # actually installing anything (pip's own docs) — nothing to gate,
-    # regardless of explicit packages or -r/--requirement files.
-    should_gate = "--dry-run" not in args[subcmd_idx + 1:]
+    # regardless of explicit packages or -r/--requirement files. Only the
+    # option counts, not an option's value (`-f --dry-run`, `-f--dry-run`).
+    should_gate = not dry_run
     return ParsedInstall(
         manager="pip", packages=packages, ecosystem="pypi", venv_exe=venv_exe,
         req_files=req_files, should_gate=should_gate,
@@ -1314,17 +1381,28 @@ def _parse_uv_subcommand(venv_exe: str, args: list[str]) -> ParsedInstall | None
             is_system_python_target=_uv_targets_system_python(rest),
         )
     if subcmd == "pip" and len(args) > 1 and args[1] == "install":
-        rest = args[2:]
+        rest = _split_short_clusters(
+            args[2:], _UV_PIP_INSTALL_VALUE_FLAGS, _UV_PIP_INSTALL_SHORT_OPTIONS, clap=True)
         packages: list[str] = []
         req_files: list[str] = []
         skip_value_for: str | None = None
-        for arg in rest:
+        dry_run = system = False
+        for pos, arg in enumerate(rest):
+            if arg == "--" and skip_value_for is None:
+                packages.extend(rest[pos + 1:])
+                break
             if skip_value_for is not None:
                 if skip_value_for in _UV_PIP_REQUIREMENT_FLAGS:
                     req_files.append(arg)
                 elif skip_value_for in ("-e", "--editable") and _is_vcs_editable(arg):
                     packages.append(arg)
                 skip_value_for = None
+                continue
+            if arg == "--dry-run":
+                dry_run = True
+                continue
+            if arg == "--system":
+                system = True
                 continue
             if arg in _UV_PIP_REQUIREMENT_FLAGS:
                 skip_value_for = arg
@@ -1351,11 +1429,13 @@ def _parse_uv_subcommand(venv_exe: str, args: list[str]) -> ParsedInstall | None
         # `--dry-run` resolves dependencies and prints the resulting plan
         # without actually installing anything (uv's own docs) — nothing to
         # gate, regardless of explicit packages or -r/--requirement files.
-        should_gate = "--dry-run" not in rest
+        # Only the option counts, not an option's value or a positional.
+        should_gate = not dry_run
         return ParsedInstall(
             manager="uv", packages=packages, ecosystem="pypi", venv_exe=venv_exe,
             req_files=req_files, should_gate=should_gate,
-            is_system_python_target=_uv_targets_system_python(rest),
+            # The --system option, not an option's value (`-f--system`).
+            is_system_python_target=_uv_targets_system_python(["--system"] if system else []),
         )
     if subcmd == "tool":
         tool_subcmd = args[1] if len(args) > 1 else None
@@ -1905,7 +1985,319 @@ def _parse_pipx_runpip(argv: list[str]) -> ParsedInstall | None:
     )
 
 
-def parse_pipx_args(argv: list[str]) -> ParsedInstall | None:
+def _split_pipx_pip_args(value: str) -> list[str] | None:
+    """A `--pip-args` value split into arguments as pipx's _split_pip_args() splits it (the same
+    in pipx 1.18.4, 1.18.16 and 1.19.2): a pair of single quotes wrapping the whole value is
+    dropped, then POSIX shell words, with `#` an ordinary character. None when pipx refuses
+    the value (an unclosed quote), and so runs nothing."""
+    if len(value) > 1 and value[0] == "'" and value.find("'", 1) == len(value) - 1:
+        value = value[1:-1]
+    lexer = shlex.shlex(value, posix=True)
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+    try:
+        return list(lexer)
+    except ValueError:
+        return None
+
+
+# The short options pipx 1.18.16 and later split out of a group before passing pip arguments
+# on (package_specifier._short_options()): pip's and uv's together, flags and value-taking.
+_PIPX_SHORT_FLAGS = frozenset({"-h", "-n", "-q", "-v", "-I", "-U", "-V"})
+_PIPX_SHORT_VALUE_OPTIONS = frozenset({"-b", "-c", "-e", "-f", "-i", "-p", "-r", "-t", "-C", "-P"})
+
+
+def _pipx_normalised_pip_args(tokens: list[str]) -> list[str]:
+    """*tokens* as pipx 1.18.16 and later hand them to pip or uv: each group of short options
+    split, a value attached without `=` kept attached (`-qrreqs.txt` is `-q -rreqs.txt`), and
+    one attached with `=` made a token of its own (`-Ir=reqs.txt` is `-I -r reqs.txt`). A long
+    option's unique abbreviation is expanded (`--edit` is `--editable`), but not where it is
+    one of uv's own names (`--index`, `--requirements`), which uv takes exactly. Uniqueness is
+    judged against every supported pip's options together, as pipx's single table does: a
+    prefix ambiguous there (`--requirem`) is kept as typed, with the value an older pip gives it
+    left as written."""
+    pip_longs = frozenset().union(*_PIP_INSTALL_LONG_OPTIONS_BY_VERSION)
+    pip_values = frozenset(f for f in _PIP_VALUE_FLAGS if f.startswith("--"))
+    long_values = pip_values | frozenset(f for f in _UV_PIP_INSTALL_VALUE_FLAGS if f.startswith("--"))
+
+    def candidates(name: str) -> list[str]:
+        return [o for o in pip_longs if o.startswith(name)] if name != "--" else []
+
+    def expand(token: str) -> str:
+        name, separator, value = token.partition("=")
+        if name in _UV_PIP_INSTALL_LONG_OPTIONS or name in pip_longs:
+            return token
+        found = candidates(name)
+        return f"{found[0]}{separator}{value}" if len(found) == 1 else token
+
+    # A prefix left as typed still takes the next argument when every option it may name does.
+    long_values |= frozenset(
+        t for t in tokens if t.startswith("--") and "=" not in t and expand(t) == t and t not in pip_longs
+        and (found := candidates(t)) and set(found) <= pip_values)
+
+    split = _split_short_clusters(
+        tokens, _PIPX_SHORT_VALUE_OPTIONS | long_values, _PIPX_SHORT_FLAGS | _PIPX_SHORT_VALUE_OPTIONS, clap=True,
+        expand_long=expand, keep_attached=True)
+    return _pipx_absolute_path_args(split, long_values)
+
+
+# What pipx 1.18.16 and later make absolute against the working directory is written under this
+# stand-in for it, so a reading can tell such a file (read relative to the working directory)
+# from one pipx left relative (read in the directory pip runs in).
+_PIPX_CWD = "/package-alert-pipx-cwd"
+
+
+def _pipx_absolute_path_args(tokens: list[str], long_values: frozenset[str]) -> list[str]:
+    """*tokens* (already split as pipx splits them) with each path option's value made absolute
+    as pipx 1.18.16 and later make it (`absolute_path_pip_args()`): against the working
+    directory (under _PIPX_CWD), after expanding a leading `~`, unless it is `-` or has a URL
+    scheme. Every other value, and every positional, stays as written."""
+
+    def absolute(value: str) -> str:
+        if value == "-" or _url_scheme(value) != "":
+            return value
+        expanded = os.path.expanduser(value)
+        return expanded if os.path.isabs(expanded) else f"{_PIPX_CWD}/{value}"
+
+    out: list[str] = []
+    i = 0
+    while i < len(tokens):
+        token = tokens[i]
+        i += 1
+        if token.startswith("--"):
+            name, separator, value = token.partition("=")
+            if separator:
+                out.append(f"{name}={absolute(value)}" if name in _PIPX_PATH_OPTIONS else token)
+            elif name in long_values and i < len(tokens):
+                out += [token, absolute(tokens[i]) if name in _PIPX_PATH_OPTIONS else tokens[i]]
+                i += 1
+            else:
+                out.append(token)
+        elif token[:2] in _PIPX_SHORT_VALUE_OPTIONS:
+            path = token[:2] in _PIPX_PATH_OPTIONS
+            if len(token) > 2:
+                out.append(token[:2] + (absolute(token[2:]) if path else token[2:]))
+            elif i < len(tokens):
+                out += [token, absolute(tokens[i]) if path else tokens[i]]
+                i += 1
+            else:
+                out.append(token)
+        else:
+            out.append(token)
+    return out
+
+
+# The options whose value pipx 1.18.16 and later make an absolute path (package_specifier's
+# _PIP_ONE_SHOT_OPTIONS and _PIP_SOURCE_PATH_OPTIONS, less --group), unless it is `-` or has
+# a URL scheme.
+_PIPX_PATH_OPTIONS = frozenset({
+    "--build-constraint", "--build-constraints", "--cache-dir", "--cert", "--client-cert", "--config-file",
+    "--constraint", "--constraints", "--directory", "--exclude", "--excludes", "--find-links", "--local-log",
+    "--log", "--log-file", "--override", "--overrides", "--prefix", "--project", "--report", "--requirement",
+    "--requirements", "--requirements-from-script", "--root", "--source", "--source-dir", "--source-directory",
+    "--src", "--target", "-b", "-c", "-f", "-r", "-t",
+})
+
+
+def _url_scheme(value: str) -> str | None:
+    """*value*'s URL scheme ('' for none), or None when urlsplit() cannot parse it."""
+    try:
+        return urllib.parse.urlsplit(value).scheme
+    except ValueError:
+        return None
+
+
+def _is_url_requirement(value: str) -> bool:
+    """Whether pip or uv fetches a requirements file named *value* rather than opening it: a
+    file:, http: or https: URL, or one urlsplit() cannot parse (refused alike)."""
+    return _url_scheme(value) in ("file", "http", "https", None)
+
+
+def _pipx_legacy_pip_args(tokens: list[str], base: str) -> list[str]:
+    """*tokens* as pipx 1.18.4's parse_specifier_for_install() passes them to an app's install:
+    each token on its own, with no regard to the option it belongs to, the value of `-c`/`-f`
+    (attached, `=`, or the next token) and of `--constraint`/`--find-links` made absolute
+    against *base* unless it has a URL scheme."""
+    def absolute(value: str) -> str:
+        if _url_scheme(value) != "":
+            return value
+        return os.path.normpath(os.path.join(base, os.path.expanduser(value)))
+
+    out = list(tokens)
+    for i, option in enumerate(out):
+        if len(option) > 2 and option[:2] in ("-c", "-f") and option[2] != "=":
+            out[i] = option[:2] + absolute(option[2:])
+            continue
+        name, separator, value = option.partition("=")
+        if name not in ("-c", "--constraint", "-f", "--find-links"):
+            continue
+        if separator:
+            out[i] = f"{name}={absolute(value)}"
+        elif i + 1 < len(out):
+            out[i + 1] = absolute(out[i + 1])
+    return out
+
+
+def _with_pipx_pip_args(result: ParsedInstall, args: list[str]) -> ParsedInstall:
+    """Add what the command's `--pip-args` installs to *result*'s packages and requirement files.
+
+    pipx puts those arguments before the requirement in every install it runs (`pip install
+    <pip args> <spec>`, or `uv pip install` under the uv backend, one spec at a time), and also
+    records them with the app. argparse keeps the last `--pip-args`. They are read as pip and as
+    uv read them, since either backend may run, ahead of each spec the command names, so an
+    option left without its value takes that spec as pip does. The uv backend first drops each
+    `-q`/`-qq`/`--quiet` token, an option's value included. An app's install drops the
+    first `--editable` when its spec is not a local path, so both forms are read.
+
+    Which requirement files that installs from depends on pipx's version and backend, so each
+    is a reading of its own, pip's and uv's apart and each spec's apart, since pipx runs one
+    install per spec. Each reading is pre-flighted independently, so one reading's include
+    chain cannot hide a file another installs from; a file that does not exist is skipped:
+    - pipx 1.18.16 and later normalise the arguments first (_pipx_normalised_pip_args()) and
+      make a path option's value absolute against the working directory, expanding a leading
+      `~`, except `-` and a value with a URL scheme. Whatever stays relative (those, and a
+      positional the shared libraries' dropped `--editable` leaves to an option) pip opens in
+      the directory it runs in: the app's venv, the shared libraries for their own pip, or
+      uv's --directory, which pipx makes absolute too;
+    - pipx 1.18.4 passes them as written and runs pip inside the app's venv, so a relative path
+      is read there (or in uv's --directory, under the uv backend), for each venv the command
+      names (every venv when it names none); its shared libraries' pip runs in the working
+      directory, so a relative path is read there too. An app's install first rewrites `-c`
+      and `-f` values token by token (_pipx_legacy_pip_args()); a command where that changes
+      which packages or requirement files are read is refused, since they are then named
+      after the absolute working directory.
+    """
+    values = _value_flag_args(args, frozenset({"--pip-args"}))
+    tokens = _split_pipx_pip_args(values[-1]) if values else None
+    if not tokens:
+        return result
+    venvs_dir = _pipx_home() / "venvs"
+    venvs = result.pipx_venvs or sorted(_listdir(venvs_dir))
+    shared_dir = _pipx_shared_libs()
+    specs = [[p] for p in result.packages] or [[]]
+
+    def read(pip_args: list[str], specs: list[list[str]], *, uv: bool = True, normalised: bool = False,
+             uv_directory: bool = False) -> tuple[list[str], list[list[str]]]:
+        """The packages, and the requirement files each install reads: pip's and uv's apart,
+        and each spec's apart, since pipx runs one install per spec. *uv_directory*: a relative
+        file is read in uv's --directory, which pipx left as written."""
+        packages: list[str] = []
+        files: list[list[str]] = []
+        for spec in specs:
+            pip = parse_pip_args(["pip", "install", *pip_args, *spec])
+            readings: list[tuple[ParsedInstall | None, str | None]] = [(pip, None)]
+            if uv:
+                reading = parse_uv_args(["uv", "pip", "install", *uv_args(pip_args), *spec])
+                # Normalised, the directory was made absolute too, and only a file pipx left
+                # relative is read in it.
+                readings.append((reading, reading.working_dir if reading and (uv_directory or normalised) else None))
+            for parsed, directory in readings:
+                if parsed is not None:
+                    packages += parsed.packages
+                    # A URL is fetched, not read in the directory, and is refused below; a
+                    # path pipx made absolute stays as it is.
+                    files.append(list(dict.fromkeys(
+                        os.path.join(directory, rf) if directory and not _is_url_requirement(rf)
+                        else rf for rf in parsed.req_files)))
+        return packages, files
+
+    def uv_args(pip_args: list[str]) -> list[str]:
+        """What the uv backend passes on: every version drops each literal `-q`, `-qq` and
+        `--quiet` token (_strip_pip_quiet_flags()), an option's value included. Normalised,
+        a path option's value has already been made absolute, so it is never one of them."""
+        return [t for t in pip_args if t not in ("-q", "-qq", "--quiet")]
+
+    def without_first_editable(pip_args: list[str]) -> list[str]:
+        if "--editable" not in pip_args:
+            return pip_args
+        i = pip_args.index("--editable")
+        return pip_args[:i] + pip_args[i + 1:]
+
+    # An app's install: as written (pipx 1.18.4) and normalised (1.18.16 and later), each with
+    # and without its first --editable.
+    main_written = [list(t) for t in dict.fromkeys((tuple(tokens), tuple(without_first_editable(tokens))))]
+    main_normalised = [_pipx_normalised_pip_args(t) for t in main_written]
+    # pipx's shared libraries' pip (`pip install --upgrade <pip args> pip`, run on every command
+    # taking --pip-args) drops every `--editable` token, so a value it took is a package there.
+    shared_written = [t for t in tokens if t != "--editable"]
+    shared_normalised = [t for t in _pipx_normalised_pip_args(tokens) if t != "--editable"]
+    forms = [*((t, True, False) for t in main_written), *((t, True, True) for t in main_normalised),
+             (shared_written, False, False), (shared_normalised, False, True)]
+    # An option left without its value takes whatever pipx appends: the spec (an app's recorded
+    # one, or an entry of inject's requirement file), or the shared libraries' own arguments,
+    # which differ by version. What that installs cannot be told, so the command is refused.
+    # A value-taking option is dangling when it takes a stand-in spec; -e/--editable taking a
+    # spec is pipx's own editable install, so the stand-in is one they keep as a package.
+    # The value itself is left out of the message, since it can hold an index's credentials.
+    sentinel = "git+https://package-alert.invalid/dangling#egg=dangling"
+    for pip_args, uv, normalised in forms:
+        if any(sentinel not in reading.packages for reading in (
+                parse_pip_args(["pip", "install", *pip_args, sentinel]),
+                parse_uv_args(["uv", "pip", "install", *uv_args(pip_args), sentinel]) if uv else None)
+               if reading is not None):
+            result.refusal = ("its --pip-args end in an option with no value, which takes whatever "
+                              "pipx appends, so what it installs cannot be checked")
+            break
+    if result.refusal is None and any(
+            read(_pipx_legacy_pip_args(t, "/package-alert-cwd"), specs) != read(t, specs)
+            for t in main_written):
+        result.refusal = ("pipx 1.18.4 rewrites part of its --pip-args into a path under the working "
+                          "directory, changing what pip installs, so it cannot be checked")
+    packages = list(result.packages)
+    for pip_args, uv, normalised in forms:
+        packages += read(pip_args, specs, uv=uv, normalised=normalised)[0]
+    result.packages = list(dict.fromkeys(p.removeprefix(_PIPX_CWD + "/") for p in packages))
+
+    def under(directory: Path, files: list[str]) -> list[str]:
+        return [rf if os.path.isabs(rf) else str(directory / rf) for rf in files]
+
+    def placed(files: list[str], run_dir: Path | None) -> list[str]:
+        """A normalised reading's files where pip opens them: one pipx made absolute relative to
+        the working directory, one it left relative in the directory pip runs in (*run_dir*;
+        the working directory when that is unknown)."""
+        return [rf.removeprefix(_PIPX_CWD + "/") if rf.startswith(_PIPX_CWD + "/")
+                else rf if os.path.isabs(rf) or run_dir is None else str(run_dir / rf) for rf in files]
+
+    normalised = [files for t in main_normalised for files in read(t, specs, normalised=True)[1]]
+    shared_norm = read(shared_normalised, [[]], uv=False, normalised=True)[1]
+    written = [files for t in main_written for files in read(t, specs, uv_directory=True)[1]]
+    shared = read(shared_written, [[]], uv=False)[1]
+    # pip fetches a requirements file named by a file:, http: or https: URL through its own
+    # session, and its includes relative to that URL, which pre-flight does not read. The URL is
+    # left out of the message, since it can hold credentials.
+    # A value urlsplit() cannot parse is refused alike.
+    if result.refusal is None and any(
+            _is_url_requirement(rf) for files in normalised + shared_norm + written + shared for rf in files):
+        result.refusal = ("its --pip-args name a requirements file by URL, which pre-flight cannot "
+                          "read, so what it installs cannot be checked")
+    if not any(normalised + shared_norm + written + shared):
+        return result
+    # The command's own requirement files (inject's -r, install's --lock) are a reading of their
+    # own: pipx reads them itself, never as an include of what --pip-args names, and the shared
+    # libraries' pip never sees them, so their index options cannot vouch for those files.
+    run_dirs: list[Path | None] = [venvs_dir / venv for venv in venvs] or [None]
+    readings = [
+        list(result.req_files),
+        *(files for files in written + shared),
+        *(under(venvs_dir / venv, files) for venv in venvs for files in written),
+        *(placed(files, run_dir) for run_dir in run_dirs for files in normalised),
+        *(placed(files, shared_dir) for files in shared_norm),
+    ]
+    result.req_file_readings = [list(r) for r in dict.fromkeys(tuple(dict.fromkeys(r)) for r in readings) if r]
+    result.req_files = list(dict.fromkeys(rf for r in result.req_file_readings for rf in r))
+    return result
+
+
+def _listdir(path: Path) -> list[str]:
+    try:
+        return os.listdir(path)
+    except OSError:
+        return []
+
+
+def parse_pipx_args(argv: list[str], *, with_pip_args: bool = True) -> ParsedInstall | None:
+    """What a pipx command installs. *with_pip_args* False leaves out what its `--pip-args`
+    names, for a caller that wants only the apps and specs pipx itself was given."""
     if not argv or _cmd(argv[0]) != "pipx":
         return None
     if argv[1:2] == ["runpip"]:
@@ -1916,6 +2308,11 @@ def parse_pipx_args(argv: list[str]) -> ParsedInstall | None:
         argv[1:], _single_version(frozenset({"--help", "--version"})), frozenset(),
         {sub: _single_version(opts) for sub, opts in _PIPX_LONG_OPTIONS.items()},
     )
+    result = _parse_pipx_command(argv[0], args)
+    return _with_pipx_pip_args(result, args) if result is not None and with_pip_args else result
+
+
+def _parse_pipx_command(exe: str, args: list[str]) -> ParsedInstall | None:
     if not args:
         return None
     subcmd = args[0]
@@ -1950,7 +2347,7 @@ def parse_pipx_args(argv: list[str]) -> ParsedInstall | None:
         if req_files:
             packages = [p for p in packages if not _pipx_spec_comes_from_lock(p)]
         return ParsedInstall(
-            manager="pipx", packages=packages, ecosystem="pypi", venv_exe=argv[0],
+            manager="pipx", packages=packages, ecosystem="pypi", venv_exe=exe,
             extra_write_home_dirs=tool_dirs, req_files=req_files, writable_tool_home=home,
             rebuilds_recorded_envs=subcmd != "install", pipx_venvs=venvs,
         )
@@ -1962,7 +2359,7 @@ def parse_pipx_args(argv: list[str]) -> ParsedInstall | None:
         # package above and scanned as a requirements file here.
         req_files = _value_flag_args(args[1:], frozenset({"-r", "--requirement"}))
         return ParsedInstall(
-            manager="pipx", packages=packages, ecosystem="pypi", venv_exe=argv[0],
+            manager="pipx", packages=packages, ecosystem="pypi", venv_exe=exe,
             extra_write_home_dirs=[_pipx_home() / "venvs", _pipx_bin_dir()],
             target_env_name=venv_name,
             req_files=req_files,
@@ -1972,7 +2369,7 @@ def parse_pipx_args(argv: list[str]) -> ParsedInstall | None:
         # Packages are unknown but the command installs/upgrades tool venvs —
         # sandbox it with the full venvs dir writable so no install escapes.
         return ParsedInstall(
-            manager="pipx", packages=[], ecosystem="pypi", venv_exe=argv[0],
+            manager="pipx", packages=[], ecosystem="pypi", venv_exe=exe,
             extra_write_home_dirs=tool_dirs, writable_tool_home=home,
             rebuilds_recorded_envs=subcmd != "install-all",
         )
@@ -1984,7 +2381,7 @@ def parse_pipx_args(argv: list[str]) -> ParsedInstall | None:
         manifest = (_positionals(args[1:], _PIPX_VALUE_FLAGS)[1:] or [None])[0]
         options = args[:args.index("--")] if "--" in args else args  # after --, a file name
         return ParsedInstall(
-            manager="pipx", packages=[], ecosystem="pypi", venv_exe=argv[0],
+            manager="pipx", packages=[], ecosystem="pypi", venv_exe=exe,
             extra_write_home_dirs=tool_dirs, writable_tool_home=home,
             pipx_prune_manifest=manifest if "--prune" in options else None,
         )
@@ -1992,7 +2389,7 @@ def parse_pipx_args(argv: list[str]) -> ParsedInstall | None:
         # Downloads newer standalone Pythons into PIPX_HOME/py and reinstalls every venv
         # built on an older one (pipx's commands/interpreter.py upgrade_interpreters()).
         return ParsedInstall(
-            manager="pipx", packages=[], ecosystem="pypi", venv_exe=argv[0],
+            manager="pipx", packages=[], ecosystem="pypi", venv_exe=exe,
             extra_write_home_dirs=tool_dirs, writable_tool_home=home,
             rebuilds_recorded_envs=True, pipx_writes=["py"],
         )
@@ -2000,7 +2397,7 @@ def parse_pipx_args(argv: list[str]) -> ParsedInstall | None:
         # Installs pip into pipx's shared libraries, creating them first when they are missing
         # or broken (pipx's shared_libs.py); nothing else of pipx's is written.
         return ParsedInstall(
-            manager="pipx", packages=["pip"], ecosystem="pypi", venv_exe=argv[0],
+            manager="pipx", packages=["pip"], ecosystem="pypi", venv_exe=exe,
             pipx_writes=["shared"],
         )
     # Not gated: run and exec run an app (run fetches it into a cache first, as npx does: #94),

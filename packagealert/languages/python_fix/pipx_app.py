@@ -775,7 +775,9 @@ def rebuild_checkouts(argv: list[str], cwd: Path, venvs: Path) -> list[Path]:
 
     if not argv or Path(argv[0]).name.removesuffix(".__pa_real") != "pipx" or is_trial_command(argv):
         return []
-    parsed = parse_pipx_args(["pipx", *argv[1:]])
+    # The apps and specs pipx itself was given: a local directory named in --pip-args is not
+    # made writable.
+    parsed = parse_pipx_args(["pipx", *argv[1:]], with_pip_args=False)
     if parsed is None or argv[1:2] == ["runpip"]:
         return []
     if parsed.rebuilds_recorded_envs:
