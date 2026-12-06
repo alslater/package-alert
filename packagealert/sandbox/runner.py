@@ -427,6 +427,10 @@ class SandboxRunner:
                 return 127
             return 0  # unreachable; satisfies type checker
 
+        if parsed.refusal:
+            # Fail closed: pre-flight cannot check what it cannot name.
+            self._console.print(f"✗ Blocked — {parsed.refusal}.", style="bold red", markup=False)
+            return 1
         try:
             ctx = _Context(argv=argv, parsed=parsed, cwd=cwd)
         except InvalidInvocationDirectory as exc:
@@ -436,6 +440,9 @@ class SandboxRunner:
                 f"✗ Blocked — a directory option in this command cannot be resolved ({exc}).",
                 style="bold red", markup=False,
             )
+            return 1
+        if script_refusal := _requirement_file_format_refusal(ctx):
+            self._console.print(f"✗ Blocked — {script_refusal}.", style="bold red", markup=False)
             return 1
 
         # Show the interception banner only when invoked through a shim or shell
@@ -1069,12 +1076,16 @@ class SandboxRunner:
         parsed = _try_parse(argv)
         if parsed is None or parsed.global_install:
             raise CapturedRunError(f"not a recognised project command: {' '.join(argv)}")
+        if parsed.refusal:
+            raise CapturedRunError(parsed.refusal)
         if not self.authorize_captured(argv, cwd=cwd, flags=flags):
             raise CapturedRunError("a pre-run check did not allow these sandbox flags")
         try:
             ctx = _Context(argv=argv, parsed=parsed, cwd=cwd)
         except InvalidInvocationDirectory as exc:
             raise CapturedRunError(str(exc)) from exc
+        if script_refusal := _requirement_file_format_refusal(ctx):
+            raise CapturedRunError(script_refusal)
         _resolve_targets(ctx, None)
         scratch_writes = _ScratchWrites() if in_place else None
         write_files: list[Path] = []
@@ -2701,7 +2712,10 @@ class SandboxRunner:
                 # `--directory` can move away from cwd — resolving against cwd
                 # scanned a different file from the one actually installed.
                 for rf in reading:
-                    req_path = ctx.work_dir / rf
+                    # pipx 1.18.16 and later name the file by Path.resolve(), which drops a
+                    # missing directory before `..` (missing/../reqs.txt) where the kernel
+                    # fails; whenever the kernel opens the file, the resolved path is it.
+                    req_path = Path(os.path.realpath(ctx.work_dir / rf))
                     if req_path.exists():
                         pinned, unpinned = collect_requirements_packages(
                             req_path, visited, ctx.work_dir,
@@ -3925,6 +3939,77 @@ def _serialise_package_spec(p: PackageSpec) -> str:
 
 
 
+def _holds_script_block(text: str) -> bool:
+    """Whether uv finds a PEP 723 block in *text* (uv-scripts' ScriptTag::parse()): only the
+    first `# /// script` counts, and only when it starts a line that is exactly that."""
+    index = text.find("# /// script")
+    if index < 0 or (index > 0 and text[index - 1] not in "\r\n"):
+        return False
+    line = text[index:].split("\n", 1)[0]
+    return line.removesuffix("\r") == "# /// script"
+
+
+def _requirement_file_format_refusal(ctx: _Context) -> str | None:
+    """Why the command is refused, when a requirements file it names is one uv reads as
+    something pre-flight, reading it as requirements, never sees.
+
+    uv picks the format from the name it is given (uv-requirements'
+    from_local_requirements_file()): a uv command line gives it the name as written; pipx
+    1.18.4 does too, but 1.18.16 and later give it the resolved path, so for pipx both count. An extensionless or
+    `.py`/`.pyw` file holding a `# /// script` block is a PEP 723 script (an extensionless one
+    when Pep723Metadata::parse() finds the block), whose declared dependencies uv installs. For
+    pipx, whose --pip-args the parser already refuses for these names as written, a file that
+    resolves to a pyproject.toml, setup.py, setup.cfg, environment.yml or script is refused too.
+    So is a link whose name and target disagree on being a PEP 751 lock file (`pylock.toml` ->
+    `payload.txt`): uv reads it by the name it is given, pre-flight by the target's. A file pip
+    reads from pipx's --pip-args that resolves to a lock file is refused as well: pip reads it as
+    requirements before 26.3 and as a lock file from 26.3 (the parser refuses such a name as
+    written), and pre-flight reads it as a lock file.
+    A report-only command (`--dry-run`) installs nothing, so it is never refused.
+    The file is not named, as a command line can carry credentials."""
+    from packagealert.parsers.lockfiles import _is_pylock_filename
+    from packagealert.parsers.process_args import _uv_reads_as_other_than_requirements
+
+    parsed = ctx.parsed
+    if parsed is None or not parsed.should_gate:
+        return None
+    # Only a file uv may read: a uv command's own, or what pipx's --pip-args name (pip, pipx
+    # runpip and pipx's own files read requirements, and pip drops the block as a comment).
+    pipx = parsed.manager not in ("uv", "uv-project")
+    if pipx:
+        files = parsed.uv_req_files
+    else:
+        files = list(dict.fromkeys(rf for r in parsed.req_file_readings or [parsed.req_files] for rf in r))
+    for rf in parsed.pip_req_files if parsed.manager == "pipx" else []:
+        if _is_pylock_filename(os.path.basename(os.path.realpath(ctx.work_dir / rf))):
+            return ("a requirements file in its --pip-args resolves to a lock file, which pip reads as "
+                    "requirements before 26.3 and as a lock file from 26.3, so what it installs cannot "
+                    "be checked")
+    script_suffixes = ("", ".py", ".pyw")
+    for rf in files:
+        path = Path(os.path.realpath(ctx.work_dir / rf))
+        if not path.is_file():
+            continue
+        if _is_pylock_filename(Path(rf).name) != _is_pylock_filename(path.name):
+            return ("a requirements file it names is a link whose name and target disagree on being a "
+                    "lock file, which uv reads by its name, so what it installs cannot be checked")
+        if parsed.manager == "pipx" and _uv_reads_as_other_than_requirements(path.name):
+            return ("a requirements file in its --pip-args resolves to one uv reads as a project "
+                    "file or script, which pre-flight cannot read, so what it installs cannot be checked")
+        names = {Path(rf).suffix.lower(), path.suffix.lower()} if pipx else {Path(rf).suffix.lower()}
+        if not names & set(script_suffixes):
+            continue
+        try:
+            # Undecoded newlines: uv splits lines at LF alone, dropping a CR before it.
+            text = safe_read.read_bytes(path).decode("utf-8", errors="replace")
+        except OSError:
+            continue
+        if _holds_script_block(text):
+            return ("a requirements file it names holds inline script metadata, which uv installs "
+                    "from and pre-flight cannot read, so what it installs cannot be checked")
+    return None
+
+
 def _explicit_package_public(parsed: ParsedInstall, raw: str, project_dir: Path) -> bool:
     """Whether the package *raw*, named on the command line, comes from the public registry.
 
@@ -3988,6 +4073,8 @@ def _try_parse(argv: list[str]) -> ParsedInstall | None:
         venv_exe=pi.venv_exe,
         req_files=pi.req_files,
         req_file_readings=list(getattr(pi, "req_file_readings", [])),
+        uv_req_files=list(getattr(pi, "uv_req_files", [])),
+        pip_req_files=list(getattr(pi, "pip_req_files", [])),
         lockfile_hint=pi.lockfile_hint,
         global_install=pi.global_install,
         suggested_env=pi.suggested_env,
@@ -4017,6 +4104,8 @@ def _try_parse(argv: list[str]) -> ParsedInstall | None:
         install_dirs=list(getattr(pi, "install_dirs", None) or []),
         # getattr default False: a plugin predating this field reads one directory.
         ambiguous_dirs=getattr(pi, "ambiguous_dirs", False) is True,
+        # getattr default None: a plugin predating this field can always tell what a command installs.
+        refusal=refusal if isinstance(refusal := getattr(pi, "refusal", None), str) else None,
         # getattr defaults: a plugin predating these fields binds no tool home whole and
         # rebuilds nothing from recorded specs.
         writable_tool_home=_path_or_none(getattr(pi, "writable_tool_home", None)),

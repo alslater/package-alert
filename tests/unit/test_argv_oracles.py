@@ -70,7 +70,7 @@ def _ours_argparse(tool, argv):
 
 
 @pytest.mark.parametrize("tool", ["pipenv", "pipx"])
-def test_argparse_tool_parser_matches_the_tool_itself(tool):
+def test_argparse_tool_parser_matches_the_tool_itself(tool, monkeypatch):
     """Where the tool really installs, package-alert must name exactly what it
     installs. Where it does not (`pipenv install -h x` only prints help),
     gating anyway is tolerated: over-gating is the safe direction, and
@@ -78,6 +78,8 @@ def test_argparse_tool_parser_matches_the_tool_itself(tool):
     fixture = json.loads((_FIXTURES / f"{tool}.json").read_text())
     cases = fixture["cases"]
     mismatches = []
+    # The home pipx's normalised --pip-args were recorded with.
+    monkeypatch.setenv("HOME", "/HOME")
     for argv, truth in cases:
         if truth["cmd"] not in _INSTALLING[tool]:
             continue
@@ -105,15 +107,92 @@ def test_argparse_tool_parser_matches_the_tool_itself(tool):
             if (ours := _ours_argparse(tool, argv)) != expected_runpip:
                 mismatches.append(f"{tool} {' '.join(argv)}\n    {tool}: {expected_runpip}\n    ours: {ours}")
             continue
-        expected: dict[str, object] = {k: v for k, v in truth.items() if k != "cmd"}
+        expected: dict[str, object] = {
+            k: v for k, v in truth.items() if k not in ("cmd", "pip_args", "pip_args_normalised")}
         if tool == "pipx" and truth["cmd"] != "inject":
             expected["target"] = None
+        if tool == "pipx" and truth.get("pip_args"):
+            # pipx runs `pip install <pip args> <spec>` (or `uv pip install`, under the uv backend)
+            # for each spec, so what pip and uv read there is installed too: the arguments as
+            # written (pipx 1.18.4) and as pipx 1.18.16 and later normalise them, their paths made
+            # absolute against the working directory (/CWD here, relative in ours). pipx 1.18.4
+            # also reads a relative requirement file in the app's venv, which ours adds on top.
+            from packagealert.parsers.process_args import (
+                _pipx_home,
+                _pipx_shared_libs,
+                parse_pip_args,
+                parse_uv_args,
+            )
+
+            # The shared libraries' pip (`pip install --upgrade <pip args> pip`) drops every
+            # `--editable` token, an app's install the first one when its spec is not a local path.
+            # The uv backend drops each -q/-qq/--quiet token. As written, uv reads a relative file
+            # in its --directory.
+            packages, req_files = list(truth["packages"]), list(truth["req_files"])
+            written, normalised = truth["pip_args"], truth.get("pip_args_normalised") or []
+
+            def without_first_editable(tokens: list[str]) -> list[str]:
+                i = tokens.index("--editable") if "--editable" in tokens else len(tokens)
+                return tokens[:i] + tokens[i + 1:]
+
+            specs_named = [[p] for p in truth["packages"]] or [[]]
+            # upgrade-shared runs only the shared libraries' pip (commands/upgrade_shared.py).
+            app_forms = [] if truth["cmd"] == "upgrade-shared" else [
+                (written, specs_named, True, True),
+                (normalised, specs_named, True, False),
+                (without_first_editable(written), specs_named, True, True),
+                (without_first_editable(normalised), specs_named, True, False)]
+            for pip_args, specs, uv, as_written in (
+                    *app_forms,
+                    ([t for t in written if t != "--editable"], [[]], False, True),
+                    ([t for t in normalised if t != "--editable"], [[]], False, False)):
+                uv_args = [t for t in pip_args if t not in ("-q", "-qq", "--quiet")]
+                for spec in specs:
+                    pip = parse_pip_args(["pip", "install", *pip_args, *spec])
+                    uv_reading = parse_uv_args(["uv", "pip", "install", *uv_args, *spec]) if uv else None
+                    for reading in (pip, uv_reading):
+                        if reading is not None:
+                            packages += [p.removeprefix("/CWD/") for p in reading.packages]
+                            directory = reading.working_dir if reading is uv_reading and as_written else None
+                            # Normalised, a file left relative is read where pip runs (ignored below).
+                            req_files += [os.path.join(directory, rf) if directory else rf.removeprefix("/CWD/")
+                                          for rf in reading.req_files
+                                          if as_written or directory or rf.startswith("/")]
+            expected["packages"] = sorted(set(packages))
+            ours = _ours_argparse(tool, argv)
+            # pipx runs pip in an app's venv, or the shared libraries' pip in their own; the
+            # truth's paths are relative to the working directory, so those readings are ignored.
+            run_dirs = (str(_pipx_home() / "venvs") + "/", str(_pipx_shared_libs()) + "/")
+            if ours is not None and isinstance(ours["req_files"], list):
+                ours["req_files"] = sorted(rf for rf in ours["req_files"] if not rf.startswith(run_dirs))
+            expected["req_files"] = sorted(set(req_files))
+            if ours != expected:
+                mismatches.append(f"{tool} {' '.join(argv)}\n    {tool}: {expected}\n    ours: {ours}")
+            continue
         if (ours := _ours_argparse(tool, argv)) != expected:
             mismatches.append(f"{tool} {' '.join(argv)}\n    {tool}: {expected}\n    ours: {ours}")
     assert not mismatches, (
         f"{len(mismatches)} of {len(cases)} command lines parse differently from {tool} {fixture[tool]}:\n"
         + "\n".join(mismatches[:20])
     )
+
+
+def test_pipx_normalised_pip_args_match_pipx(monkeypatch):
+    """Each --pip-args as pipx 1.18.16 and later hand it to pip (`absolute_path_pip_args()`,
+    recorded against /CWD with HOME=/HOME): groups split, abbreviations expanded where pipx's
+    table finds them unique, and only path options' values made absolute."""
+    from packagealert.parsers.process_args import _PIPX_CWD, _pipx_normalised_pip_args
+
+    monkeypatch.setenv("HOME", "/HOME")
+    fixture = json.loads((_FIXTURES / "pipx.json").read_text())
+    mismatches = []
+    for _argv, truth in fixture["cases"]:
+        if "pip_args_normalised" not in truth:
+            continue
+        ours = [t.replace(_PIPX_CWD, "/CWD") for t in _pipx_normalised_pip_args(truth["pip_args"])]
+        if ours != truth["pip_args_normalised"]:
+            mismatches.append(f"{truth['pip_args']}\n    pipx: {truth['pip_args_normalised']}\n    ours: {ours}")
+    assert not mismatches, f"{len(mismatches)} normalisations differ from pipx {fixture['pipx']}:\n" + "\n".join(mismatches[:20])
 
 
 _NPM = json.loads((_FIXTURES / "npm.json").read_text())

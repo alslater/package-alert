@@ -884,6 +884,34 @@ def test_a_checkout_overlapping_pipx_home_is_refused(tmp_path: Path, monkeypatch
     assert PythonLanguage().sandbox_extra_write_paths(["pipx", "reinstall", "localapp"], work) == []
 
 
+
+def test_pip_args_do_not_narrow_the_checkouts_an_all_command_rebuilds(tmp_path: Path,
+                                                                     monkeypatch: pytest.MonkeyPatch,
+                                                                     capsys: pytest.CaptureFixture[str]) -> None:
+    """upgrade-all rebuilds every app, so every app's checkout is checked, whatever --pip-args
+    adds to the packages checked before the run."""
+    home = _home(tmp_path, monkeypatch)
+    work = home / "work"
+    work.mkdir()
+    inside = home / ".local" / "pipx" / "src" / "localapp"
+    inside.mkdir(parents=True)
+    _app(home, "localapp", str(inside))
+    rc, cmd = _bwrap(monkeypatch, ["pipx", "upgrade-all", "--pip-args", "evilpkg"], cwd=work, roots=[home])
+    assert rc == 1 and cmd == []
+    assert "pipx's home" in capsys.readouterr().out
+
+
+def test_a_local_directory_in_pip_args_is_not_made_writable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Only a local spec pipx itself is given is bound writable for its build."""
+    home = _home(tmp_path, monkeypatch)
+    work = home / "work"
+    work.mkdir()
+    plain = _repo(home / "src" / "localapp")
+    argv = ["pipx", "install", "--force", "black", "--pip-args", str(plain)]
+    _, cmd = _bwrap(monkeypatch, argv, cwd=work, roots=[home / "src"])
+    assert str(plain) not in [s for _, s, _ in _pairs(cmd, "--bind")]
+    assert PythonLanguage().sandbox_extra_write_paths(argv, work) == []
+
 def _tree(root: Path) -> dict[str, tuple[str, bytes | str]]:
     out: dict[str, tuple[str, bytes | str]] = {}
     for p in sorted(root.rglob("*")):

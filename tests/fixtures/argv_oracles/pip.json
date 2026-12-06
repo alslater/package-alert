@@ -19288,6 +19288,1350 @@
 [
 [
 "install",
+"-Ur",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-UrVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-rU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"U"
+]
+}
+],
+[
+[
+"install",
+"-Uc",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UcVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-cU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ue",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UeVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-eU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ut",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UtVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-tU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ui",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UiVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-iU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Uf",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UfVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-fU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Uv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Uq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ir",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-IrVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-rI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"I"
+]
+}
+],
+[
+[
+"install",
+"-Ic",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-IcVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-cI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ie",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-IeVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-eI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-It",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-ItVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-tI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-IU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-II",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ii",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-IiVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-iI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-If",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-IfVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-fI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Iv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Iq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vr",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-vrVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-rv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"v"
+]
+}
+],
+[
+[
+"install",
+"-vc",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vcVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-cv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-ve",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-veVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-ev",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vt",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vtVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-tv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vi",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-viVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-iv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vf",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vfVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-fv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qr",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-qrVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-rq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"q"
+]
+}
+],
+[
+[
+"install",
+"-qc",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qcVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-cq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qe",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qeVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-eq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qt",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qtVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-tq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qi",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qiVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-iq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qf",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qfVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-fq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-r",
+"--requirem",
+"x"
+],
+{
+"cmd": "install",
+"packages": [
+"x"
+],
+"req_files": [
+"--requirem"
+]
+}
+],
+[
+[
+"install",
+"-qr",
+"--requirem",
+"x"
+],
+{
+"cmd": "install",
+"packages": [
+"x"
+],
+"req_files": [
+"--requirem"
+]
+}
+],
+[
+[
+"install",
+"-c",
+"--requirem",
+"x"
+],
+{
+"cmd": "install",
+"packages": [
+"x"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"--src",
+"--requirem",
+"x"
+],
+{
+"cmd": "install",
+"packages": [
+"x"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
 "-r",
 "req.txt"
 ],
@@ -38905,6 +40249,1350 @@
 "cmd": "install",
 "packages": [
 "evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ur",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-UrVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-rU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"U"
+]
+}
+],
+[
+[
+"install",
+"-Uc",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UcVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-cU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ue",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UeVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-eU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ut",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UtVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-tU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ui",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UiVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-iU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Uf",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UfVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-fU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Uv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Uq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ir",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-IrVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-rI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"I"
+]
+}
+],
+[
+[
+"install",
+"-Ic",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-IcVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-cI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ie",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-IeVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-eI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-It",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-ItVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-tI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-IU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-II",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ii",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-IiVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-iI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-If",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-IfVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-fI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Iv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Iq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vr",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-vrVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-rv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"v"
+]
+}
+],
+[
+[
+"install",
+"-vc",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vcVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-cv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-ve",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-veVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-ev",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vt",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vtVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-tv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vi",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-viVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-iv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vf",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vfVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-fv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qr",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-qrVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-rq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"q"
+]
+}
+],
+[
+[
+"install",
+"-qc",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qcVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-cq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qe",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qeVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-eq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qt",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qtVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-tq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qi",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qiVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-iq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qf",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qfVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-fq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-r",
+"--requirem",
+"x"
+],
+{
+"cmd": "install",
+"packages": [
+"x"
+],
+"req_files": [
+"--requirem"
+]
+}
+],
+[
+[
+"install",
+"-qr",
+"--requirem",
+"x"
+],
+{
+"cmd": "install",
+"packages": [
+"x"
+],
+"req_files": [
+"--requirem"
+]
+}
+],
+[
+[
+"install",
+"-c",
+"--requirem",
+"x"
+],
+{
+"cmd": "install",
+"packages": [
+"x"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"--src",
+"--requirem",
+"x"
+],
+{
+"cmd": "install",
+"packages": [
+"x"
 ],
 "req_files": []
 }
@@ -59117,6 +61805,1350 @@
 "cmd": "install",
 "packages": [
 "evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ur",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-UrVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-rU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"U"
+]
+}
+],
+[
+[
+"install",
+"-Uc",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UcVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-cU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ue",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UeVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-eU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ut",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UtVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-tU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ui",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UiVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-iU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Uf",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UfVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-fU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Uv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Uq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ir",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-IrVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-rI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"I"
+]
+}
+],
+[
+[
+"install",
+"-Ic",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-IcVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-cI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ie",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-IeVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-eI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-It",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-ItVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-tI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-IU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-II",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ii",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-IiVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-iI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-If",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-IfVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-fI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Iv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Iq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vr",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-vrVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-rv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"v"
+]
+}
+],
+[
+[
+"install",
+"-vc",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vcVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-cv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-ve",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-veVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-ev",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vt",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vtVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-tv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vi",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-viVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-iv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vf",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vfVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-fv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qr",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-qrVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-rq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"q"
+]
+}
+],
+[
+[
+"install",
+"-qc",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qcVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-cq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qe",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qeVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-eq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qt",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qtVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-tq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qi",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qiVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-iq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qf",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qfVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-fq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-r",
+"--requirem",
+"x"
+],
+{
+"cmd": "install",
+"packages": [
+"x"
+],
+"req_files": [
+"--requirem"
+]
+}
+],
+[
+[
+"install",
+"-qr",
+"--requirem",
+"x"
+],
+{
+"cmd": "install",
+"packages": [
+"x"
+],
+"req_files": [
+"--requirem"
+]
+}
+],
+[
+[
+"install",
+"-c",
+"--requirem",
+"x"
+],
+{
+"cmd": "install",
+"packages": [
+"x"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"--src",
+"--requirem",
+"x"
+],
+{
+"cmd": "install",
+"packages": [
+"x"
 ],
 "req_files": []
 }
@@ -80685,6 +84717,1350 @@
 "cmd": "install",
 "packages": [
 "evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ur",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-UrVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-rU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"U"
+]
+}
+],
+[
+[
+"install",
+"-Uc",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UcVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-cU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ue",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UeVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-eU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ut",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UtVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-tU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ui",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UiVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-iU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Uf",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UfVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-fU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Uv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Uq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ir",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-IrVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-rI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"I"
+]
+}
+],
+[
+[
+"install",
+"-Ic",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-IcVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-cI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ie",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-IeVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-eI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-It",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-ItVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-tI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-IU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-II",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ii",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-IiVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-iI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-If",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-IfVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-fI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Iv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Iq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vr",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-vrVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-rv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"v"
+]
+}
+],
+[
+[
+"install",
+"-vc",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vcVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-cv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-ve",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-veVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-ev",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vt",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vtVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-tv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vi",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-viVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-iv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vf",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vfVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-fv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qr",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-qrVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-rq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"q"
+]
+}
+],
+[
+[
+"install",
+"-qc",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qcVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-cq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qe",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qeVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-eq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qt",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qtVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-tq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qi",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qiVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-iq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qf",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qfVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-fq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-r",
+"--requirem",
+"x"
+],
+{
+"cmd": "install",
+"packages": [
+"x"
+],
+"req_files": [
+"--requirem"
+]
+}
+],
+[
+[
+"install",
+"-qr",
+"--requirem",
+"x"
+],
+{
+"cmd": "install",
+"packages": [
+"x"
+],
+"req_files": [
+"--requirem"
+]
+}
+],
+[
+[
+"install",
+"-c",
+"--requirem",
+"x"
+],
+{
+"cmd": "install",
+"packages": [
+"x"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"--src",
+"--requirem",
+"x"
+],
+{
+"cmd": "install",
+"packages": [
+"x"
 ],
 "req_files": []
 }
@@ -102337,6 +107713,1350 @@
 "cmd": "install",
 "packages": [
 "evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ur",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-UrVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-rU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"U"
+]
+}
+],
+[
+[
+"install",
+"-Uc",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UcVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-cU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ue",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UeVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-eU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ut",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UtVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-tU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ui",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UiVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-iU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Uf",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-UfVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-fU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Uv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Uq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ir",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-IrVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-rI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"I"
+]
+}
+],
+[
+[
+"install",
+"-Ic",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-IcVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-cI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ie",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-IeVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-eI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-It",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-ItVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-tI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-IU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-II",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Ii",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-IiVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-iI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-If",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-IfVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-fI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Iv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-Iq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vr",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-vrVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-rv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"v"
+]
+}
+],
+[
+[
+"install",
+"-vc",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vcVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-cv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-ve",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-veVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-ev",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vt",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vtVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-tv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vi",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-viVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-iv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vf",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vfVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-fv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-vq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qr",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-qrVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"VAL"
+]
+}
+],
+[
+[
+"install",
+"-rq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": [
+"q"
+]
+}
+],
+[
+[
+"install",
+"-qc",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qcVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-cq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qe",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qeVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-eq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qt",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qtVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-tq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qU",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qI",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qi",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qiVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-iq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qf",
+"VAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qfVAL",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-fq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qv",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-qq",
+"evilpkg"
+],
+{
+"cmd": "install",
+"packages": [
+"evilpkg"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"-r",
+"--requirem",
+"x"
+],
+{
+"cmd": "install",
+"packages": [
+"x"
+],
+"req_files": [
+"--requirem"
+]
+}
+],
+[
+[
+"install",
+"-qr",
+"--requirem",
+"x"
+],
+{
+"cmd": "install",
+"packages": [
+"x"
+],
+"req_files": [
+"--requirem"
+]
+}
+],
+[
+[
+"install",
+"-c",
+"--requirem",
+"x"
+],
+{
+"cmd": "install",
+"packages": [
+"x"
+],
+"req_files": []
+}
+],
+[
+[
+"install",
+"--src",
+"--requirem",
+"x"
+],
+{
+"cmd": "install",
+"packages": [
+"x"
 ],
 "req_files": []
 }

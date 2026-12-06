@@ -15,6 +15,7 @@ import contextlib
 import importlib.metadata
 import io
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -133,9 +134,37 @@ def _truth(tool, ns):
         # separately (Venv._install_locked_package).
         from pipx.package_specifier import valid_pypi_name
         packages = [p for p in packages if valid_pypi_name(p) is None]
-    return {"cmd": cmd, "packages": sorted(packages),
-            "req_files": sorted(reqs if isinstance(reqs, list) else [reqs] if reqs else []),
-            "target": getattr(ns, "package", None) if cmd == "inject" else None}
+    out = {"cmd": cmd, "packages": sorted(packages),
+           "req_files": sorted(reqs if isinstance(reqs, list) else [reqs] if reqs else []),
+           "target": getattr(ns, "package", None) if cmd == "inject" else None}
+    if value := getattr(ns, "pip_args", None):
+        # pipx's own split (_split_pip_args(), the same from 1.18.4 to 1.19.2); pipx puts these
+        # arguments ahead of each spec in the pip (or uv pip) install it runs, so the test reads
+        # them with pip's and uv's parsers. A value pipx cannot split makes it run nothing.
+        from pipx.main import _split_pip_args
+        from pipx.util import PipxError
+        try:
+            out["pip_args"] = _split_pip_args(value)
+        except PipxError:
+            out["cmd"] = None
+            return out
+        # pipx 1.18.16 and later normalise them before pip sees them: grouped short options split,
+        # paths made absolute against the working directory with ~ expanded. Recorded against a
+        # fixed /CWD and HOME=/HOME, so the fixture does not depend on where it was generated.
+        import pipx.package_specifier
+        if normalise := getattr(pipx.package_specifier, "absolute_path_pip_args", None):
+            home = os.environ.get("HOME")
+            os.environ["HOME"] = "/HOME"
+            try:
+                out["pip_args_normalised"] = normalise(out["pip_args"], Path("/CWD"))
+            except PipxError:
+                out["cmd"] = None
+            finally:
+                if home is None:
+                    del os.environ["HOME"]
+                else:
+                    os.environ["HOME"] = home
+    return out
 
 
 def _corpus(tool):
@@ -182,6 +211,25 @@ def _corpus(tool):
         for spec in ("evilpkg==1.0", "evilpkg[extra]>=1", "git+https://example.com/evilpkg",
                      "./evilpkg", "evilpkg-1.0-py3-none-any.whl", "https://example.com/evilpkg-1.0.tar.gz"):
             out.append(["install", spec, "--lock", "pylock.toml"])
+        # --pip-args: packages, requirement files and index options, a quoted and a commented
+        # value, an option left without its value, one pipx cannot split, and the last of two.
+        pip_args = ("evilpkg==1.0", "-r reqs.txt", "-r /abs/reqs.txt", "--requirement=reqs.txt other",
+                    "--index-url https://example.com/simple evilpkg", "'evilpkg other'", "evilpkg #note",
+                    "--no-deps", "-c c.txt", "-e git+https://example.com/evilpkg#egg=evilpkg",
+                    '"unterminated', "-p 3.12 evilpkg", "--dry-run evilpkg",
+                    "-qr reqs.txt", "-qrreqs.txt evilpkg", "-Ir=reqs.txt", "-r=reqs.txt", "-r ~/reqs.txt",
+                    "--editable evilpkg==1.0", "--directory sub -r reqs.txt",
+                    "-r-q", "-r-qq", "-r--quiet", "-qr-q", "-r -q reqs.txt", "-q -r reqs.txt",
+                    "--editable -r reqs.txt", "--edit -r reqs.txt", "--edit=evilpkg -r reqs.txt",
+                    "--ind https://example.com/simple evilpkg", "--index https://example.com/simple evilpkg",
+                    "--req reqs.txt", "--requirem reqs.txt", "--requirem -qrx", "--requirem -r x", "--requirements reqs.txt")
+        for name in ("install", "inject", "upgrade", "upgrade-all", "install-all", "upgrade-shared"):
+            words, _parser, tail = subs[name]
+            for value in pip_args:
+                out.append([*words, *tail, "--pip-args", value])
+                out.append([*words, *tail, f"--pip-args={value}"])
+            out.append([*words, *tail, "--pip-args=-r"])
+            out.append([*words, *tail, "--pip-args", "first", "--pip-args", "second"])
         # runpip: pip's own arguments after APP, and the quoted-string form.
         for tail in (["list"], ["show", "x"], ["freeze"], ["install", "--dry-run", "evilpkg"],
                      ["install", "-r", "r.txt", "evilpkg"], ["install --dry-run evilpkg"],

@@ -7825,6 +7825,390 @@ def test_run_refuses_an_unresolvable_directory_option(tmp_path, monkeypatch, cap
     assert "cannot be resolved" in capsys.readouterr().out
 
 
+def test_run_refuses_a_dangling_pipx_pip_args_option(tmp_path, monkeypatch, capsys):
+    """`--pip-args=-r` takes whatever pipx appends (the spec, or the shared libraries' own
+    arguments), so what it installs cannot be checked: the command is refused, never run."""
+    import asyncio
+
+    import packagealert.sandbox.runner as runner_mod
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    monkeypatch.setattr(runner_mod, "bwrap_available", lambda: True)
+    ran = []
+    monkeypatch.setattr(runner_mod.os, "execvp", lambda *a: ran.append(a))
+    monkeypatch.setattr(runner_mod.subprocess, "run", lambda *a, **k: ran.append(a))
+
+    rc = asyncio.run(_make_runner().run(["pipx", "upgrade-all", "--pip-args=-r"]))
+    assert rc == 1
+    assert "option with no value" in capsys.readouterr().out
+    assert ran == []
+
+
+def test_captured_run_refuses_a_dangling_pipx_pip_args_option(tmp_path, monkeypatch):
+    import asyncio
+
+    import packagealert.sandbox.runner as runner_mod
+    from packagealert.sandbox.runner import CapturedRunError
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    monkeypatch.setattr(runner_mod, "bwrap_available", lambda: True)
+    monkeypatch.setattr(runner_mod.SandboxRunner, "authorize_captured", lambda self, *a, **k: True)
+    monkeypatch.setattr(runner_mod, "_approved_by_owner", lambda argv, hook="is_read_only_command": True)
+    ran = []
+    monkeypatch.setattr(runner_mod.subprocess, "run", lambda *a, **k: ran.append(a))
+    with pytest.raises(CapturedRunError, match="option with no value"):
+        asyncio.run(_make_runner().run_captured(["pipx", "upgrade-all", "--pip-args=-r"], cwd=tmp_path))
+    assert ran == []
+
+
+@pytest.mark.parametrize("name", ["deps", "deps.py"])
+def test_run_refuses_a_requirements_file_holding_script_metadata(tmp_path, monkeypatch, capsys, name):
+    """uv reads an extensionless or `.py` requirements file holding a PEP 723 block as a script
+    and installs its declared dependencies, which pre-flight never reads."""
+    import asyncio
+
+    import packagealert.sandbox.runner as runner_mod
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(runner_mod, "bwrap_available", lambda: True)
+    ran = []
+    monkeypatch.setattr(runner_mod.os, "execvp", lambda *a: ran.append(a))
+    monkeypatch.setattr(runner_mod.subprocess, "run", lambda *a, **k: ran.append(a))
+    (tmp_path / name).write_text('# /// script\n# dependencies = ["evilpkg==1.0"]\n# ///\n')
+    rc = asyncio.run(_make_runner().run(["uv", "pip", "install", "-r", name]))
+    assert rc == 1
+    assert "inline script metadata" in capsys.readouterr().out
+    assert ran == []
+
+
+def test_captured_run_refuses_a_requirements_file_holding_script_metadata(tmp_path, monkeypatch):
+    import asyncio
+
+    import packagealert.sandbox.runner as runner_mod
+    from packagealert.sandbox.runner import CapturedRunError
+
+    monkeypatch.setattr(runner_mod, "bwrap_available", lambda: True)
+    monkeypatch.setattr(runner_mod.SandboxRunner, "authorize_captured", lambda self, *a, **k: True)
+    monkeypatch.setattr(runner_mod, "_approved_by_owner", lambda argv, hook="is_read_only_command": True)
+    ran = []
+    monkeypatch.setattr(runner_mod.subprocess, "run", lambda *a, **k: ran.append(a))
+    (tmp_path / "deps").write_text('# /// script\n# dependencies = ["evilpkg==1.0"]\n# ///\n')
+    with pytest.raises(CapturedRunError, match="inline script metadata"):
+        asyncio.run(_make_runner().run_captured(["uv", "pip", "install", "-r", "deps"], cwd=tmp_path))
+    assert ran == []
+
+
+def test_run_refuses_a_link_named_like_a_script_to_a_file_holding_script_metadata(tmp_path, monkeypatch, capsys):
+    """uv picks the format from the name it is given: `-r deps` with deps -> payload.txt is an
+    extensionless input, sniffed for a PEP 723 block, whatever the link resolves to."""
+    import asyncio
+
+    import packagealert.sandbox.runner as runner_mod
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(runner_mod, "bwrap_available", lambda: True)
+    ran = []
+    monkeypatch.setattr(runner_mod.os, "execvp", lambda *a: ran.append(a))
+    monkeypatch.setattr(runner_mod.subprocess, "run", lambda *a, **k: ran.append(a))
+    (tmp_path / "payload.txt").write_text('# /// script\n# dependencies = ["evilpkg==1.0"]\n# ///\n')
+    (tmp_path / "deps").symlink_to("payload.txt")
+    rc = asyncio.run(_make_runner().run(["uv", "pip", "install", "-r", "deps"]))
+    assert rc == 1
+    assert "inline script metadata" in capsys.readouterr().out
+    assert ran == []
+
+
+@pytest.mark.parametrize(("target", "text", "reason"), [
+    ("pyproject.toml", '[project]\nname = "x"\ndependencies = ["evilpkg==1.0"]\n', "project file or script"),
+    ("deps.py", '# /// script\n# dependencies = ["evilpkg==1.0"]\n# ///\n', "project file or script"),
+    # Resolved, the name has no extension, so uv sniffs it for a PEP 723 block.
+    ("payload", '# /// script\n# dependencies = ["evilpkg==1.0"]\n# ///\n', "inline script metadata"),
+])
+def test_run_refuses_pipx_pip_args_file_resolving_to_a_structured_source(
+        tmp_path, monkeypatch, capsys, target, text, reason):
+    """pipx 1.18.16 and later hand uv the resolved path, so `--pip-args '-r deps.txt'` with
+    deps.txt -> pyproject.toml is a project file to uv, which pre-flight cannot read."""
+    import asyncio
+
+    import packagealert.sandbox.runner as runner_mod
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    monkeypatch.setattr(runner_mod, "bwrap_available", lambda: True)
+    ran = []
+    monkeypatch.setattr(runner_mod.os, "execvp", lambda *a: ran.append(a))
+    monkeypatch.setattr(runner_mod.subprocess, "run", lambda *a, **k: ran.append(a))
+    (tmp_path / target).write_text(text)
+    (tmp_path / "deps.txt").symlink_to(target)
+    rc = asyncio.run(_make_runner().run(["pipx", "upgrade", "black", "--pip-args", "-r deps.txt"]))
+    assert rc == 1
+    assert reason in capsys.readouterr().out
+    assert ran == []
+
+
+def test_captured_run_refuses_pipx_pip_args_file_resolving_to_a_project_file(tmp_path, monkeypatch):
+    import asyncio
+
+    import packagealert.sandbox.runner as runner_mod
+    from packagealert.sandbox.runner import CapturedRunError
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    monkeypatch.setattr(runner_mod, "bwrap_available", lambda: True)
+    monkeypatch.setattr(runner_mod.SandboxRunner, "authorize_captured", lambda self, *a, **k: True)
+    monkeypatch.setattr(runner_mod, "_approved_by_owner", lambda argv, hook="is_read_only_command": True)
+    ran = []
+    monkeypatch.setattr(runner_mod.subprocess, "run", lambda *a, **k: ran.append(a))
+    (tmp_path / "pyproject.toml").write_text('[project]\nname = "x"\ndependencies = ["evilpkg==1.0"]\n')
+    (tmp_path / "deps.txt").symlink_to("pyproject.toml")
+    with pytest.raises(CapturedRunError, match="project file or script"):
+        asyncio.run(_make_runner().run_captured(
+            ["pipx", "upgrade", "black", "--pip-args", "-r deps.txt"], cwd=tmp_path))
+    assert ran == []
+
+
+def test_pipx_pip_args_plain_requirements_file_is_not_refused(tmp_path, monkeypatch):
+    from packagealert.parsers.process_args import parse_pipx_args
+    from packagealert.sandbox.runner import _Context, _requirement_file_format_refusal
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    (tmp_path / "reqs.txt").write_text("evilpkg==1.0\n")
+    (tmp_path / "deps.txt").symlink_to("reqs.txt")
+    argv = ["pipx", "upgrade", "black", "--pip-args", "-r deps.txt"]
+    ctx = _Context(argv=argv, parsed=parse_pipx_args(argv), cwd=tmp_path)
+    assert _requirement_file_format_refusal(ctx) is None
+
+
+@pytest.mark.parametrize(("argv", "name"), [
+    # pip drops the block as a comment, and reads deps.py as requirements.
+    (["pip", "install", "-r", "deps"], "deps"),
+    (["pip", "install", "-r", "deps.py"], "deps.py"),
+    # pipx runpip runs pip; pipx reads inject's own requirement file line by line.
+    (["pipx", "runpip", "black", "install", "-r", "deps.py"], "deps.py"),
+    (["pipx", "inject", "black", "-r", "deps"], "deps"),
+])
+def test_script_metadata_refusal_is_only_where_uv_reads_the_file(tmp_path, monkeypatch, argv, name):
+    from packagealert.sandbox.runner import (
+        _Context,
+        _requirement_file_format_refusal,
+        _try_parse,
+    )
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    (tmp_path / name).write_text('# /// script\n# dependencies = ["evilpkg==1.0"]\n# ///\n')
+    parsed = _try_parse(argv)
+    assert parsed is not None
+    assert _requirement_file_format_refusal(_Context(argv=argv, parsed=parsed, cwd=tmp_path)) is None
+
+
+def test_uv_requirements_link_resolving_to_an_extensionless_file_is_requirements(tmp_path):
+    """uv classifies the name it is given: `-r reqs.txt` with reqs.txt -> payload is requirements
+    text, whose `# /// script` lines are comments."""
+    from packagealert.sandbox.runner import (
+        _Context,
+        _requirement_file_format_refusal,
+        _try_parse,
+    )
+
+    (tmp_path / "payload").write_text('# /// script\n# dependencies = ["x"]\n# ///\nrequests==2.32.0\n')
+    (tmp_path / "reqs.txt").symlink_to("payload")
+    argv = ["uv", "pip", "install", "-r", "reqs.txt"]
+    parsed = _try_parse(argv)
+    assert parsed is not None
+    assert _requirement_file_format_refusal(_Context(argv=argv, parsed=parsed, cwd=tmp_path)) is None
+
+
+def test_pipx_pip_only_reading_is_not_checked_for_uv_formats(tmp_path, monkeypatch):
+    """`-r=reqs.txt` names `=reqs.txt` only to pip as written; uv reads reqs.txt, so `=reqs.txt`
+    linking to a pyproject.toml does not refuse the command."""
+    from packagealert.sandbox.runner import (
+        _Context,
+        _requirement_file_format_refusal,
+        _try_parse,
+    )
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    (tmp_path / "reqs.txt").write_text("requests==2.32.0\n")
+    (tmp_path / "pyproject.toml").write_text("# nothing\n")
+    (tmp_path / "=reqs.txt").symlink_to("pyproject.toml")
+    argv = ["pipx", "install", "black", "--pip-args", "-r=reqs.txt"]
+    parsed = _try_parse(argv)
+    assert parsed is not None
+    assert _requirement_file_format_refusal(_Context(argv=argv, parsed=parsed, cwd=tmp_path)) is None
+
+
+@pytest.mark.parametrize(("name", "target", "refused"), [
+    # uv reads the name it is given as a lock file, pre-flight the target as requirements.
+    ("pylock.toml", "payload.txt", True),
+    ("reqs.txt", "pylock.toml", True),
+    # Name and target agree.
+    ("pylock.toml", "pylock.dev.toml", False),
+    ("reqs.txt", "payload.txt", False),
+])
+def test_uv_requirements_link_disagreeing_on_lock_format_is_refused(tmp_path, name, target, refused):
+    from packagealert.sandbox.runner import (
+        _Context,
+        _requirement_file_format_refusal,
+        _try_parse,
+    )
+
+    (tmp_path / target).write_text("requests==2.32.0\n")
+    (tmp_path / name).symlink_to(target)
+    argv = ["uv", "pip", "install", "-r", name]
+    parsed = _try_parse(argv)
+    assert parsed is not None
+    reason = _requirement_file_format_refusal(_Context(argv=argv, parsed=parsed, cwd=tmp_path))
+    assert (reason is not None) is refused
+
+
+def test_pipx_pip_args_lock_link_in_the_venv_is_refused(tmp_path, monkeypatch):
+    """pipx 1.18.4 passes `-r pylock.toml` as written and runs uv in the app's venv, where the
+    name is a lock file to uv but its target is read as requirements by pre-flight."""
+    from packagealert.sandbox.runner import (
+        _Context,
+        _requirement_file_format_refusal,
+        _try_parse,
+    )
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    venv = tmp_path / "pipx" / "venvs" / "black"
+    venv.mkdir(parents=True)
+    (venv / "payload.txt").write_text("requests==2.32.0\n")
+    (venv / "pylock.toml").symlink_to("payload.txt")
+    cwd = tmp_path / "proj"
+    cwd.mkdir()
+    argv = ["pipx", "upgrade", "black", "--pip-args", "-r pylock.toml"]
+    parsed = _try_parse(argv)
+    assert parsed is not None
+    assert _requirement_file_format_refusal(_Context(argv=argv, parsed=parsed, cwd=cwd)) is not None
+
+
+@pytest.mark.parametrize(("argv", "text"), [
+    # A report-only command installs nothing.
+    (["uv", "pip", "install", "--dry-run", "-r", "deps"], '# /// script\n# dependencies = ["x"]\n# ///\n'),
+    # uv takes the block only from a line that is exactly `# /// script`.
+    (["uv", "pip", "install", "-r", "deps"], '# /// script \n# dependencies = ["x"]\n# ///\nrequests\n'),
+    # uv looks only at the first `# /// script`, which here does not start a line.
+    (["uv", "pip", "install", "-r", "deps"],
+     '# Documentation: # /// script\n# /// script\n# dependencies = ["x"]\n# ///\nrequests==2.32.0\n'),
+    # A lone CR does not end uv's line, so the marker line has more after it.
+    (["uv", "pip", "install", "-r", "deps"], '# /// script\rjunk\n# dependencies = ["x"]\n# ///\nrequests\n'),
+])
+def test_script_metadata_refusal_spares_dry_runs_and_inexact_markers(tmp_path, argv, text):
+    from packagealert.sandbox.runner import (
+        _Context,
+        _requirement_file_format_refusal,
+        _try_parse,
+    )
+
+    (tmp_path / "deps").write_text(text)
+    parsed = _try_parse(argv)
+    assert parsed is not None
+    assert _requirement_file_format_refusal(_Context(argv=argv, parsed=parsed, cwd=tmp_path)) is None
+
+
+@pytest.mark.parametrize("text", [
+    '# /// script\r\n# dependencies = ["evilpkg==1.0"]\r\n# ///\r\n',
+    'requests\r# /// script\n# dependencies = ["evilpkg==1.0"]\n# ///\n',
+    'requests\n# /// script\n# dependencies = ["evilpkg==1.0"]\n# ///\n# /// script trailing\n',
+])
+def test_script_metadata_refusal_follows_uvs_first_marker(tmp_path, text):
+    """uv takes the first `# /// script` when it starts the file or follows a CR or LF, and the
+    line it starts is exactly the marker once a trailing CR is dropped."""
+    from packagealert.parsers.process_args import parse_uv_args
+    from packagealert.sandbox.runner import _Context, _requirement_file_format_refusal
+
+    (tmp_path / "deps").write_bytes(text.encode())
+    argv = ["uv", "pip", "install", "-r", "deps"]
+    ctx = _Context(argv=argv, parsed=parse_uv_args(argv), cwd=tmp_path)
+    assert _requirement_file_format_refusal(ctx) is not None
+
+
+@pytest.mark.parametrize("command", [["upgrade-shared"], ["upgrade", "black"], ["inject", "black", "-r", "own.txt"]])
+def test_pipx_pip_args_file_pip_reads_resolving_to_a_lock_is_refused(tmp_path, monkeypatch, command):
+    """pip reads a file by the name it is given, as requirements (pip 26.3 too, for reqs.txt),
+    while pre-flight reads the resolved pylock.toml as a lock file, so they disagree."""
+    from packagealert.parsers.process_args import parse_pipx_args
+    from packagealert.sandbox.runner import _Context, _requirement_file_format_refusal
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    (tmp_path / "pylock.toml").write_text("evilpkg==1.0\n")
+    (tmp_path / "reqs.txt").symlink_to("pylock.toml")
+    (tmp_path / "own.txt").write_text("rich\n")
+    argv = ["pipx", *command, "--pip-args", "-r reqs.txt"]
+    parsed = parse_pipx_args(argv)
+    assert parsed is not None and parsed.refusal is None
+    reason = _requirement_file_format_refusal(_Context(argv=argv, parsed=parsed, cwd=tmp_path))
+    assert reason is not None and "lock file" in reason
+
+
+def test_pipx_shared_pip_reading_as_written_resolving_to_a_lock_is_refused(tmp_path, monkeypatch):
+    """pipx 1.18.4's shared libraries' pip reads `-r=reqs.txt` as `=reqs.txt` in the working
+    directory; 1.18.16 and later normalise it to reqs.txt."""
+    from packagealert.parsers.process_args import parse_pipx_args
+    from packagealert.sandbox.runner import _Context, _requirement_file_format_refusal
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    (tmp_path / "pylock.toml").write_text("evilpkg==1.0\n")
+    (tmp_path / "=reqs.txt").symlink_to("pylock.toml")
+    argv = ["pipx", "upgrade-shared", "--pip-args=-r=reqs.txt"]
+    parsed = parse_pipx_args(argv)
+    assert parsed is not None and parsed.refusal is None
+    assert _requirement_file_format_refusal(_Context(argv=argv, parsed=parsed, cwd=tmp_path)) is not None
+
+
+def test_pipx_pip_args_file_pip_reads_as_requirements_is_not_refused(tmp_path, monkeypatch):
+    from packagealert.parsers.process_args import parse_pipx_args
+    from packagealert.sandbox.runner import _Context, _requirement_file_format_refusal
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    (tmp_path / "payload.txt").write_text("evilpkg==1.0\n")
+    (tmp_path / "reqs.txt").symlink_to("payload.txt")
+    argv = ["pipx", "upgrade-shared", "--pip-args", "-r reqs.txt"]
+    ctx = _Context(argv=argv, parsed=parse_pipx_args(argv), cwd=tmp_path)
+    assert _requirement_file_format_refusal(ctx) is None
+
+
+def test_uv_add_requirements_file_holding_script_metadata_is_refused(tmp_path):
+    from packagealert.sandbox.runner import (
+        _Context,
+        _requirement_file_format_refusal,
+        _try_parse,
+    )
+
+    (tmp_path / "deps").write_text('# /// script\n# dependencies = ["evilpkg==1.0"]\n# ///\n')
+    argv = ["uv", "add", "-r", "deps"]
+    parsed = _try_parse(argv)
+    assert parsed is not None
+    assert _requirement_file_format_refusal(_Context(argv=argv, parsed=parsed, cwd=tmp_path)) is not None
+
+
+@pytest.mark.parametrize(("name", "text"), [
+    # A requirements file by extension, or one without the block, is read as requirements.
+    ("deps.txt", "# /// script\n"),
+    ("deps", "evilpkg==1.0\n# //// script\n"),
+])
+def test_script_metadata_refusal_is_only_for_a_script(tmp_path, name, text):
+    from packagealert.parsers.process_args import parse_uv_args
+    from packagealert.sandbox.runner import _Context, _requirement_file_format_refusal
+
+    (tmp_path / name).write_text(text)
+    argv = ["uv", "pip", "install", "-r", name]
+    ctx = _Context(argv=argv, parsed=parse_uv_args(argv), cwd=tmp_path)
+    assert _requirement_file_format_refusal(ctx) is None
+
+
 def _symlink_loop(root: Path) -> str:
     """A REAL symlink loop `root/a -> root/b -> root/a`; returns "a"."""
     (root / "a").symlink_to(root / "b")

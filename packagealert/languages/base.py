@@ -200,6 +200,10 @@ class ProcessInstall:
     # Alternative readings of req_files (each a list of files read together), when which files the
     # tool reads depends on its version: each is checked on its own. Empty: one reading, req_files.
     req_file_readings: list[list[str]] = field(default_factory=list)
+    # The requirement files uv may read; see ParsedInstall.uv_req_files.
+    uv_req_files: list[str] = field(default_factory=list)
+    # The requirement files pip reads of pipx --pip-args; see ParsedInstall.pip_req_files.
+    pip_req_files: list[str] = field(default_factory=list)
     global_install: bool = False
     suggested_env: dict[str, str] = field(default_factory=dict)
     # Extra home-directory paths this install will write to (e.g. tool venv dirs,
@@ -274,6 +278,9 @@ class ProcessInstall:
     # The directories depend on which version of the manager runs; see
     # ParsedInstall.ambiguous_dirs. The sandbox refuses such a command.
     ambiguous_dirs: bool = False
+    # Why what the command installs cannot be told from its arguments; see
+    # ParsedInstall.refusal. The sandbox refuses such a command.
+    refusal: str | None = None
     # A tool manager's home bound writable whole, and whether the command rebuilds recorded
     # tool environments; see ParsedInstall.writable_tool_home / rebuilds_recorded_envs.
     writable_tool_home: Path | None = None
