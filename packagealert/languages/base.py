@@ -274,6 +274,9 @@ class ProcessInstall:
     # The directories depend on which version of the manager runs; see
     # ParsedInstall.ambiguous_dirs. The sandbox refuses such a command.
     ambiguous_dirs: bool = False
+    # Why what the command installs cannot be told from its arguments; see
+    # ParsedInstall.refusal. The sandbox refuses such a command.
+    refusal: str | None = None
     # A tool manager's home bound writable whole, and whether the command rebuilds recorded
     # tool environments; see ParsedInstall.writable_tool_home / rebuilds_recorded_envs.
     writable_tool_home: Path | None = None

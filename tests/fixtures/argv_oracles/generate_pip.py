@@ -61,6 +61,20 @@ def _corpus():
             v = [value(opt)] if opt.takes_value() else []
             out.append(["install", sp, *v, "evilpkg"])
             out.append(["install", "evilpkg", sp, *v])
+    # Grouped short options: flags, then any option, a value-taking one ending the group
+    # with the rest of it (`-qrVAL`) or else taking the next argument (`-qr VAL`).
+    shorts = [(o._short_opts[0][1], o) for o in _options(inst) if o._short_opts and o.dest not in skip]
+    for flag, _ in ((f, o) for f, o in shorts if not o.takes_value()):
+        for letter, opt in shorts:
+            if opt.takes_value():
+                out.append(["install", f"-{flag}{letter}", value(opt), "evilpkg"])
+                out.append(["install", f"-{flag}{letter}{value(opt)}", "evilpkg"])
+                out.append(["install", f"-{letter}{flag}", "evilpkg"])
+            else:
+                out.append(["install", f"-{flag}{letter}", "evilpkg"])
+    # An option's value spelled like an abbreviated option is still the value.
+    out += [["install", "-r", "--requirem", "x"], ["install", "-qr", "--requirem", "x"],
+            ["install", "-c", "--requirem", "x"], ["install", "--src", "--requirem", "x"]]
     out += [["install", "-r", "req.txt"], ["install", "-rreq.txt"],
             ["install", "--requirement=req.txt", "x"],
             ["install", "-e", "git+https://h/r#egg=a"], ["install", "--", "--weird"]]

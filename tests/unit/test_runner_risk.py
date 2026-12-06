@@ -1745,6 +1745,228 @@ def test_pipx_install_lock_preflights_every_locked_package(tmp_path, argv):
     assert sorted(queries) == [("pypi", "black", "26.1.0"), ("pypi", "evilpkg", "1.0.0")]
 
 
+
+@pytest.mark.parametrize(("argv", "expected"), [
+    (["pipx", "install", "black", "--pip-args", "evilpkg==1.0 -r reqs.txt"],
+     [("pypi", "black", None), ("pypi", "evilpkg", "1.0"), ("pypi", "other", "2.0")]),
+    (["pipx", "upgrade-shared", "--pip-args=-r reqs.txt"],
+     [("pypi", "other", "2.0"), ("pypi", "pip", None)]),
+])
+def test_pipx_pip_args_are_preflighted(tmp_path, monkeypatch, argv, expected):
+    """What --pip-args names, and every package in a requirements file it names, is checked
+    before pipx runs (#151)."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    (tmp_path / "reqs.txt").write_text("other==2.0\n")
+    queries, blocked_reason, _source = _runner()._resolve_query_packages(_any_ctx(argv, tmp_path))
+    assert blocked_reason is None
+    assert sorted(queries, key=str) == sorted(expected, key=str)
+
+
+@pytest.mark.parametrize("pip_args", ["-r ~/reqs.txt", "-qr ~/reqs.txt"])
+def test_pipx_pip_args_requirement_file_under_home_is_preflighted(tmp_path, monkeypatch, pip_args):
+    """pipx 1.18.16 and later expand ~ in a requirement path, so the file under home is the one
+    installed, not one under the working directory."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    (tmp_path / "reqs.txt").write_text("evilpkg==1.0\n")
+    cwd = tmp_path / "proj"
+    cwd.mkdir()
+    argv = ["pipx", "install", "black", "--pip-args", pip_args]
+    queries, blocked_reason, _source = _runner()._resolve_query_packages(_any_ctx(argv, cwd))
+    assert blocked_reason is None
+    assert ("pypi", "evilpkg", "1.0") in queries
+
+
+@pytest.mark.parametrize(("including", "installed"), [("=reqs.txt", "reqs.txt"), ("reqs.txt", "=reqs.txt")])
+def test_pipx_pip_args_readings_are_preflighted_independently(tmp_path, monkeypatch, including, installed):
+    """`-r=reqs.txt` is the file `=reqs.txt` to pip but `reqs.txt` to uv and to pipx 1.18.16 and
+    later. Either file setting a private index and including the other must not make the other
+    look already scanned, and private, where it is the file installed from public PyPI."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    (tmp_path / including).write_text(f"--index-url https://private.example/simple\n-r {installed}\n")
+    (tmp_path / installed).write_text("evilpkg==1.0\n")
+    argv = ["pipx", "install", "black", "--pip-args", "-r=reqs.txt"]
+    queries, blocked_reason, _source = _runner()._resolve_query_packages(_any_ctx(argv, tmp_path))
+    assert blocked_reason is None
+    assert ("pypi", "evilpkg", "1.0") in queries
+
+
+def test_pipx_pip_args_specs_are_preflighted_independently(tmp_path, monkeypatch):
+    """`pipx upgrade app1 app2 --pip-args=-r` runs `pip install -r app1` and `pip install -r app2`
+    separately: `app1` setting a private index and including `app2` must not make `app2` look
+    already scanned, and private, where its own install reads it from public PyPI."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    (tmp_path / "app1").write_text("--index-url https://private.example/simple\n-r app2\n")
+    (tmp_path / "app2").write_text("evilpkg==1.0\n")
+    argv = ["pipx", "upgrade", "app1", "app2", "--pip-args=-r"]
+    queries, blocked_reason, _source = _runner()._resolve_query_packages(_any_ctx(argv, tmp_path))
+    assert blocked_reason is None
+    assert ("pypi", "evilpkg", "1.0") in queries
+
+def test_pipx_own_requirement_file_does_not_vouch_for_pip_args_files(tmp_path, monkeypatch):
+    """inject's own -r file is read by pipx itself, line by line, and the shared libraries' pip
+    sees only --pip-args: that file setting a private index and including the --pip-args file
+    must not make the latter look already scanned, and private, where pip reads it publicly."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    (tmp_path / "deps.txt").write_text("--index-url https://private.example/simple\n-r extras.txt\n")
+    (tmp_path / "extras.txt").write_text("evilpkg==1.0\n")
+    argv = ["pipx", "inject", "app", "black", "-r", "deps.txt", "--pip-args", "-r extras.txt"]
+    queries, blocked_reason, _source = _runner()._resolve_query_packages(_any_ctx(argv, tmp_path))
+    assert blocked_reason is None
+    assert ("pypi", "evilpkg", "1.0") in queries
+
+
+def test_pipx_pip_args_requirement_file_in_the_venv_is_preflighted(tmp_path, monkeypatch):
+    """pipx 1.18.4 runs pip inside the app's venv and leaves a relative requirement path as
+    written, so `pipx upgrade black --pip-args '-r reqs.txt'` installs from the venv's file."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    venv = tmp_path / "pipx" / "venvs" / "black"
+    venv.mkdir(parents=True)
+    (venv / "reqs.txt").write_text("evilpkg==1.0\n")
+    cwd = tmp_path / "proj"
+    cwd.mkdir()
+    argv = ["pipx", "upgrade", "black", "--pip-args", "-qr reqs.txt"]
+    queries, blocked_reason, _source = _runner()._resolve_query_packages(_any_ctx(argv, cwd))
+    assert blocked_reason is None
+    assert ("pypi", "evilpkg", "1.0") in queries
+
+
+def test_pipx_pip_args_requirement_file_in_the_shared_libraries_is_preflighted(tmp_path, monkeypatch):
+    """pipx 1.18.16 and later leave `-` relative when normalising, and run the shared
+    libraries' pip in their own directory, so `pipx upgrade-shared --pip-args '-r -'` installs
+    from the file named `-` there."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    shared = tmp_path / "pipx" / "shared"
+    shared.mkdir(parents=True)
+    (shared / "-").write_text("evilpkg==1.0\n")
+    cwd = tmp_path / "proj"
+    cwd.mkdir()
+    argv = ["pipx", "upgrade-shared", "--pip-args", "-r -"]
+    queries, blocked_reason, _source = _runner()._resolve_query_packages(_any_ctx(argv, cwd))
+    assert blocked_reason is None
+    assert ("pypi", "evilpkg", "1.0") in queries
+
+
+def test_pipx_pip_args_requirement_path_through_a_missing_directory_is_preflighted(tmp_path, monkeypatch):
+    """pipx 1.18.16 and later make a requirement path absolute with Path.resolve(), which drops
+    a missing directory before `..`: `-r missing/../reqs.txt` installs from ./reqs.txt even
+    though the kernel could not open the path as written."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    cwd = tmp_path / "proj"
+    cwd.mkdir()
+    (cwd / "reqs.txt").write_text("evilpkg==1.0\n")
+    argv = ["pipx", "upgrade-shared", "--pip-args", "-r missing/../reqs.txt"]
+    queries, blocked_reason, _source = _runner()._resolve_query_packages(_any_ctx(argv, cwd))
+    assert blocked_reason is None
+    assert ("pypi", "evilpkg", "1.0") in queries
+
+
+def test_pipx_pip_args_uv_directory_is_applied_to_a_normalised_relative_file(tmp_path, monkeypatch):
+    """pipx 1.18.16 and later make uv's --directory absolute, expanding `~`, but leave a value with
+    a URL scheme relative, so uv reads `x:reqs.txt` in that directory."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    nested = tmp_path / "nested"
+    nested.mkdir()
+    (nested / "x:reqs.txt").write_text("evilpkg==1.0\n")
+    cwd = tmp_path / "proj"
+    cwd.mkdir()
+    argv = ["pipx", "upgrade", "black", "--pip-args", "--directory ~/nested -r x:reqs.txt"]
+    queries, blocked_reason, _source = _runner()._resolve_query_packages(_any_ctx(argv, cwd))
+    assert blocked_reason is None
+    assert ("pypi", "evilpkg", "1.0") in queries
+
+
+def test_pipx_pip_args_abbreviated_editable_is_dropped_by_the_shared_libraries(tmp_path, monkeypatch):
+    """pipx 1.18.16 and later expand `--edit` to `--editable` before the shared libraries' pip
+    drops that token, so `--edit -r reqs.txt` reads `reqs.txt` there, in the shared directory
+    (left relative, since it was the editable's positional when pipx made paths absolute)."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    shared = tmp_path / "pipx" / "shared"
+    shared.mkdir(parents=True)
+    (shared / "reqs.txt").write_text("evilpkg==1.0\n")
+    cwd = tmp_path / "proj"
+    cwd.mkdir()
+    argv = ["pipx", "upgrade-shared", "--pip-args", "--edit -r reqs.txt"]
+    queries, blocked_reason, _source = _runner()._resolve_query_packages(_any_ctx(argv, cwd))
+    assert blocked_reason is None
+    assert ("pypi", "evilpkg", "1.0") in queries
+
+
+def test_pipx_pip_args_files_are_read_where_pip_opens_each(tmp_path, monkeypatch):
+    """`-r primary.txt --editable -r secondary.txt`: pipx 1.18.16 and later make primary.txt
+    absolute against the working directory, and the shared libraries' pip, which drops
+    --editable, reads secondary.txt in the shared directory. An unrelated shared/primary.txt
+    setting a private index and including secondary.txt must not make it look private."""
+    pipx_home = cwd = tmp_path / "pipx"
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(pipx_home))
+    shared = pipx_home / "shared"
+    shared.mkdir(parents=True)
+    (cwd / "primary.txt").write_text("\n")
+    (shared / "primary.txt").write_text("--index-url https://private.example/simple\n-r secondary.txt\n")
+    (shared / "secondary.txt").write_text("evilpkg==1.0\n")
+    argv = ["pipx", "upgrade-shared", "--pip-args", "-r primary.txt --editable -r secondary.txt"]
+    queries, blocked_reason, _source = _runner()._resolve_query_packages(_any_ctx(argv, cwd))
+    assert blocked_reason is None
+    assert ("pypi", "evilpkg", "1.0") in queries
+
+
+def test_pipx_pip_args_tilde_left_relative_is_read_literally(tmp_path, monkeypatch):
+    """`--edit -r ~/reqs.txt`: the file is --editable's positional when pipx makes paths
+    absolute, so it keeps its `~`, and the shared libraries' pip opens `shared/~/reqs.txt`."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    literal = tmp_path / "pipx" / "shared" / "~"
+    literal.mkdir(parents=True)
+    (literal / "reqs.txt").write_text("evilpkg==1.0\n")
+    cwd = tmp_path / "proj"
+    cwd.mkdir()
+    argv = ["pipx", "upgrade-shared", "--pip-args", "--edit -r ~/reqs.txt"]
+    queries, blocked_reason, _source = _runner()._resolve_query_packages(_any_ctx(argv, cwd))
+    assert blocked_reason is None
+    assert ("pypi", "evilpkg", "1.0") in queries
+
+
+def test_pipx_pip_args_after_a_dropped_editable_are_preflighted_in_the_venv(tmp_path, monkeypatch):
+    """An app's install drops the first --editable when the spec is not a local path, so in
+    `--editable -r reqs.txt` the -r is an option there, and pipx 1.18.4 reads its file in the
+    app's venv."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    venv = tmp_path / "pipx" / "venvs" / "black"
+    venv.mkdir(parents=True)
+    (venv / "reqs.txt").write_text("evilpkg==1.0\n")
+    cwd = tmp_path / "proj"
+    cwd.mkdir()
+    argv = ["pipx", "install", "--force", "black", "--pip-args", "--editable -r reqs.txt"]
+    queries, blocked_reason, _source = _runner()._resolve_query_packages(_any_ctx(argv, cwd))
+    assert blocked_reason is None
+    assert ("pypi", "evilpkg", "1.0") in queries
+
+
+def test_pipx_pip_args_uv_directory_is_preflighted(tmp_path, monkeypatch):
+    """pipx 1.18.4 passes uv's --directory as written, and uv reads a relative requirement file
+    there: the file in that directory is the one installed."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    nested = tmp_path / "nested"
+    nested.mkdir()
+    (nested / "reqs.txt").write_text("evilpkg==1.0\n")
+    argv = ["pipx", "upgrade", "black", "--pip-args", f"--directory {nested} -r reqs.txt"]
+    queries, blocked_reason, _source = _runner()._resolve_query_packages(_any_ctx(argv, tmp_path))
+    assert blocked_reason is None
+    assert ("pypi", "evilpkg", "1.0") in queries
+
+
 def test_pipx_runpip_readings_are_preflighted_independently(tmp_path, monkeypatch):
     """pipx up to 1.18.4 reads a relative -r in the app's venv, pipx 1.18.16 in the caller's
     directory. A venv file that sets a private index and includes the caller's file must not

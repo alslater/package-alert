@@ -7825,6 +7825,45 @@ def test_run_refuses_an_unresolvable_directory_option(tmp_path, monkeypatch, cap
     assert "cannot be resolved" in capsys.readouterr().out
 
 
+def test_run_refuses_a_dangling_pipx_pip_args_option(tmp_path, monkeypatch, capsys):
+    """`--pip-args=-r` takes whatever pipx appends (the spec, or the shared libraries' own
+    arguments), so what it installs cannot be checked: the command is refused, never run."""
+    import asyncio
+
+    import packagealert.sandbox.runner as runner_mod
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    monkeypatch.setattr(runner_mod, "bwrap_available", lambda: True)
+    ran = []
+    monkeypatch.setattr(runner_mod.os, "execvp", lambda *a: ran.append(a))
+    monkeypatch.setattr(runner_mod.subprocess, "run", lambda *a, **k: ran.append(a))
+
+    rc = asyncio.run(_make_runner().run(["pipx", "upgrade-all", "--pip-args=-r"]))
+    assert rc == 1
+    assert "option with no value" in capsys.readouterr().out
+    assert ran == []
+
+
+def test_captured_run_refuses_a_dangling_pipx_pip_args_option(tmp_path, monkeypatch):
+    import asyncio
+
+    import packagealert.sandbox.runner as runner_mod
+    from packagealert.sandbox.runner import CapturedRunError
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    monkeypatch.setattr(runner_mod, "bwrap_available", lambda: True)
+    monkeypatch.setattr(runner_mod.SandboxRunner, "authorize_captured", lambda self, *a, **k: True)
+    monkeypatch.setattr(runner_mod, "_approved_by_owner", lambda argv, hook="is_read_only_command": True)
+    ran = []
+    monkeypatch.setattr(runner_mod.subprocess, "run", lambda *a, **k: ran.append(a))
+    with pytest.raises(CapturedRunError, match="option with no value"):
+        asyncio.run(_make_runner().run_captured(["pipx", "upgrade-all", "--pip-args=-r"], cwd=tmp_path))
+    assert ran == []
+
+
 def _symlink_loop(root: Path) -> str:
     """A REAL symlink loop `root/a -> root/b -> root/a`; returns "a"."""
     (root / "a").symlink_to(root / "b")
