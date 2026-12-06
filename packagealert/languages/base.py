@@ -111,6 +111,10 @@ class SandboxTargets:
     # directory): after the run, the language's post_run_new_env_targets() says what to scan in
     # each entry created there.
     env_parents: list[Path] = field(default_factory=list)
+    # Environments directly under one of env_parents that the command may remove (the venvs pipx
+    # manifest sync --prune does not find in its manifest): one gone after the run is left out of
+    # the scan instead of failing it. Any other environment that vanishes fails the run.
+    removable_envs: list[Path] = field(default_factory=list)
     # Environments the command may change that cannot be scanned (a link, one with no
     # site-packages): the post-install summary names them instead of reporting a clean result.
     unscanned: list[Path] = field(default_factory=list)
@@ -141,7 +145,8 @@ class SandboxEnvError(Exception):
 
 
 class SandboxScanError(Exception):
-    """Raised by _collect_new_packages() when a scan target cannot be safely walked.
+    """Raised by _collect_new_packages() when a scan target cannot be safely walked, or by a
+    language's post_run_scan_targets() when the environment the run left cannot be.
 
     The runner catches this, treats it as a scan failure (triggers rollback and
     returns 1) rather than silently skipping detection, so malicious installs
@@ -277,6 +282,11 @@ class ProcessInstall:
     pipx_venvs: list[str] | None = field(default_factory=list)
     # See ParsedInstall.writes_only_named_envs.
     writes_only_named_envs: bool = False
+    # pipx directories the command writes that its other commands only read; see
+    # ParsedInstall.pipx_writes.
+    pipx_writes: list[str] = field(default_factory=list)
+    # See ParsedInstall.pipx_prune_manifest.
+    pipx_prune_manifest: str | None = None
 
 
 @runtime_checkable
@@ -529,7 +539,8 @@ class LanguageBase(Protocol):
         also uses the first returned path to identify the rollback root — the
         language module should order paths from outermost (rollback root) to
         innermost (scan target), or return a single path if they are the same.
-        Default returns an empty list.
+        Raise SandboxScanError when the environment the run left cannot be scanned
+        safely: the runner fails the run and rolls it back. Default returns an empty list.
 
         The *parsed* argument is a ``ParsedInstall`` from
         ``packagealert.parsers.process_args``. It has the same ``manager``,

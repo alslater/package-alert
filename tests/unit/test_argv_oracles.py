@@ -53,7 +53,7 @@ def test_pip_fixture_covers_several_versions():
 _INSTALLING = {
     "pipenv": {"install", "sync", "update"},
     "pipx": {"install", "inject", "upgrade", "reinstall", "install-all", "upgrade-all", "reinstall-all",
-             "runpip"},
+             "runpip", "repair", "upgrade-shared", "manifest sync", "interpreter upgrade"},
 }
 
 

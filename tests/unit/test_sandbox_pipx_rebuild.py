@@ -477,7 +477,7 @@ def _home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def _bwrap(monkeypatch: pytest.MonkeyPatch, argv: list[str], *, cwd: Path, roots: list[Path],
            effect=None, returncode: int = 0, extra_env: list[str] | None = None,
-           size_limit: int | None = None) -> tuple[int, list[str]]:
+           size_limit: int | None = None, no_change: bool = False) -> tuple[int, list[str]]:
     """Run *argv* through SandboxRunner.run() with subprocess.run faked: (exit code, bwrap argv).
     *effect* runs in place of the command."""
     seen: list[list[str]] = []
@@ -517,7 +517,7 @@ def _bwrap(monkeypatch: pytest.MonkeyPatch, argv: list[str], *, cwd: Path, roots
     cfg.sandbox.editable_roots = roots
     if size_limit is not None:
         cfg.sandbox.filesystem_backend.snapshot_file_size_limit = size_limit
-    rc = asyncio.run(SandboxRunner(cfg).run(argv, extra_env=extra_env))
+    rc = asyncio.run(SandboxRunner(cfg).run(argv, extra_env=extra_env, no_change=no_change))
     return rc, (seen[0] if seen else [])
 
 
@@ -2384,3 +2384,580 @@ def test_a_uv_tool_environment_that_is_a_link_blocks_the_run(argv: list[str], tm
     rc, cmd = _bwrap(monkeypatch, argv, cwd=work, roots=[])
     assert rc == 1 and cmd == []
     assert "is a link" in "".join(capsys.readouterr().out.split("\n"))
+
+
+# ---- #130: the pipx commands that install outside install/upgrade/reinstall ---------------------
+
+_FIELDS = ("packages", "extra_write_home_dirs", "writable_tool_home", "rebuilds_recorded_envs", "pipx_venvs",
+           "pipx_writes")
+
+
+@pytest.mark.parametrize(("argv", "like"), [
+    (["pipx", "repair", "httpie"], ["pipx", "reinstall", "httpie"]),
+    (["pipx", "repair", "--python", "3.12"], ["pipx", "reinstall-all"]),
+])
+def test_repair_is_sandboxed_as_the_reinstall_it_runs(argv: list[str], like: list[str], tmp_path: Path,
+                                                      monkeypatch: pytest.MonkeyPatch) -> None:
+    """repair reinstalls the venvs it names, and every unhealthy one without a name."""
+    _home(tmp_path, monkeypatch)
+    parsed, expected = parse_pipx_args(argv), parse_pipx_args(like)
+    assert parsed is not None and expected is not None
+    assert {f: getattr(parsed, f) for f in _FIELDS} == {f: getattr(expected, f) for f in _FIELDS}
+
+
+@pytest.mark.parametrize("argv", [["pipx", "manifest", "sync", "tools.toml"],
+                                  ["pipx", "manifest", "sync", "--prune", "tools.toml"]])
+def test_manifest_sync_is_sandboxed_as_an_install_that_may_replace_any_venv(argv: list[str], tmp_path: Path,
+                                                                           monkeypatch: pytest.MonkeyPatch) -> None:
+    """manifest sync installs every tool its manifest declares, rebuilding an existing one as
+    install --force does (the old venv goes to pipx's trash), so pipx's home is bound whole and,
+    the venvs being unknown here, every one counts."""
+    home = _home(tmp_path, monkeypatch)
+    pipx_home = home / ".local" / "share" / "pipx"
+    parsed = parse_pipx_args(argv)
+    assert parsed is not None
+    assert {f: getattr(parsed, f) for f in _FIELDS} == {
+        "packages": [], "writable_tool_home": pipx_home, "rebuilds_recorded_envs": False, "pipx_venvs": [],
+        "pipx_writes": [], "extra_write_home_dirs": [pipx_home / "venvs", home / ".local" / "bin",
+                                                     home / ".local" / "share" / "man"]}
+
+
+@pytest.mark.parametrize(("argv", "packages", "writes", "home_writable"), [
+    (["pipx", "upgrade-shared"], ["pip"], ["shared"], False),
+    (["pipx", "upgrade-shared", "--pip-args", "--pre"], ["pip"], ["shared"], False),
+    (["pipx", "interpreter", "upgrade"], [], ["py"], True),
+])
+def test_upgrade_shared_and_interpreter_upgrade_write_what_pipx_otherwise_only_reads(
+        argv: list[str], packages: list[str], writes: list[str], home_writable: bool,
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _home(tmp_path, monkeypatch)
+    parsed = parse_pipx_args(argv)
+    assert parsed is not None
+    assert parsed.packages == packages and parsed.pipx_writes == writes
+    assert (parsed.writable_tool_home is not None) is home_writable
+
+
+@pytest.mark.parametrize("argv", [
+    ["pipx", "manifest", "lock", "tools.toml"], ["pipx", "interpreter", "list"], ["pipx", "interpreter", "prune"],
+    ["pipx", "run", "pycowsay"], ["pipx", "exec", "httpie", "http"], ["pipx", "manifest"], ["pipx", "interpreter"],
+])
+def test_pipx_commands_that_install_nothing_into_pipx_are_not_gated(argv: list[str]) -> None:
+    """manifest lock only runs nab, its own command; run fetches into a cache as npx does (#94)."""
+    assert parse_pipx_args(argv) is None
+
+
+def test_pipx_upgrade_shared_writes_only_the_shared_libraries(tmp_path: Path,
+                                                              monkeypatch: pytest.MonkeyPatch) -> None:
+    """The shared libraries (created when missing) and pipx's lock beside them are writable, and
+    nothing else of pipx's: its home, venvs and bin stay read-only. The working directory's own
+    venv is not taken for the target."""
+    home = _home(tmp_path, monkeypatch)
+    pipx_home = _pipx_home(home)
+    _app(home, "httpie")
+    work = home / "work"
+    (work / ".venv" / "lib" / "python3.12" / "site-packages").mkdir(parents=True)
+    (work / ".venv" / "pyvenv.cfg").write_text("home = /usr/bin\nversion = 3.12.12\n")
+    rc, cmd = _bwrap(monkeypatch, ["pipx", "upgrade-shared"], cwd=work, roots=[])
+    assert rc == 0
+    shared = pipx_home / "shared"
+    assert shared.is_dir()
+    writable = {s for _, s, _ in _pairs(cmd, "--bind")}
+    assert str(shared) in writable and str(pipx_home / ".shared.lock") in writable
+    assert not {str(pipx_home), str(pipx_home / "venvs"), str(home / ".local" / "bin")} & writable
+    assert not [w for w in writable if Path(w).is_relative_to(pipx_home / "venvs")]
+    # The shared libraries are scanned after the run (post_run_scan_targets()), which a target
+    # taken before it, the working directory's venv included, would prevent.
+    parsed = parse_pipx_args(["pipx", "upgrade-shared"])
+    assert PythonLanguage().resolve_sandbox_targets(parsed, work).scan_targets == []
+
+
+def test_pipx_upgrade_shared_takes_the_lock_beside_moved_shared_libraries(tmp_path: Path,
+                                                                         monkeypatch: pytest.MonkeyPatch) -> None:
+    home = _home(tmp_path, monkeypatch)
+    shared = home / "libs" / "pipx-shared"
+    shared.mkdir(parents=True)
+    monkeypatch.setenv("PIPX_SHARED_LIBS", str(shared))
+    work = home / "work"
+    work.mkdir()
+    rc, cmd = _bwrap(monkeypatch, ["pipx", "upgrade-shared"], cwd=work, roots=[])
+    assert rc == 0
+    writable = {s for _, s, _ in _pairs(cmd, "--bind")}
+    assert str(shared) in writable and str(home / "libs" / ".pipx-shared.lock") in writable
+
+
+@pytest.mark.parametrize(("argv", "linked"), [
+    (["pipx", "upgrade-shared"], "shared"),
+    (["pipx", "interpreter", "upgrade"], "py"),
+])
+def test_a_linked_directory_the_command_writes_blocks_the_run(argv: list[str], linked: str, tmp_path: Path,
+                                                               monkeypatch: pytest.MonkeyPatch,
+                                                               capsys: pytest.CaptureFixture[str]) -> None:
+    """Bound writable, a link would make what it names writable (~/.local here)."""
+    home = _home(tmp_path, monkeypatch)
+    pipx_home = _pipx_home(home)
+    _app(home, "httpie")
+    (pipx_home / linked).symlink_to(home / ".local")
+    work = home / "work"
+    work.mkdir()
+    rc, cmd = _bwrap(monkeypatch, argv, cwd=work, roots=[])
+    assert rc == 1 and cmd == []
+    out = "".join(capsys.readouterr().out.split("\n"))
+    assert "Blocked" in out and "link" in out
+
+
+def test_pipx_interpreter_upgrade_writes_its_pythons_but_not_the_shared_libraries(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """It reinstalls venvs as reinstall-all does (pipx's home bound whole), and downloads builds
+    into py, which stays writable; the shared libraries and cache stay read-only over the home."""
+    home = _home(tmp_path, monkeypatch)
+    pipx_home = _pipx_home(home)
+    _app(home, "httpie")
+    work = home / "work"
+    work.mkdir()
+    rc, cmd = _bwrap(monkeypatch, ["pipx", "interpreter", "upgrade"], cwd=work, roots=[])
+    assert rc == 0
+    home_bind = _index(cmd, "--bind", pipx_home)
+    for d in ("shared", ".cache"):
+        assert _index(cmd, "--ro-bind", pipx_home / d) > home_bind, d
+    assert not [s for _, s, _ in _pairs(cmd, "--ro-bind") if Path(s) == pipx_home / "py"]
+
+
+def test_a_failed_upgrade_shared_restores_the_shared_libraries(tmp_path: Path,
+                                                               monkeypatch: pytest.MonkeyPatch) -> None:
+    from packagealert.sandbox import dir_backup
+
+    home = _home(tmp_path, monkeypatch)
+    shared = _pipx_home(home) / "shared"
+    site = shared / "lib" / "python3.12" / "site-packages"
+    (site / "pip").mkdir(parents=True)
+    (site / "pip" / "__init__.py").write_text("old")
+    (shared / "pyvenv.cfg").write_text("home = /usr/bin\nversion = 3.12.12\n")
+    work = home / "work"
+    work.mkdir()
+    before = _tree(shared)
+
+    def rebuild_badly() -> None:
+        import shutil
+
+        shutil.rmtree(site / "pip")
+        (site / "evil.pth").write_text("import evil")
+
+    rc, _ = _bwrap(monkeypatch, ["pipx", "upgrade-shared"], cwd=work, roots=[], effect=rebuild_badly, returncode=1)
+    assert rc == 1
+    assert _tree(shared) == before
+    assert not list(dir_backup.BACKUP_ROOT.iterdir())
+
+
+def test_a_failed_interpreter_upgrade_removes_the_builds_it_added(tmp_path: Path,
+                                                                  monkeypatch: pytest.MonkeyPatch) -> None:
+    home = _home(tmp_path, monkeypatch)
+    py = _pipx_home(home) / "py"
+    (py / "3.12.11" / "bin").mkdir(parents=True)
+    (py / "3.12.11" / "bin" / "python3").write_text("old")
+    _app(home, "httpie")
+    work = home / "work"
+    work.mkdir()
+    before = _tree(py)
+
+    def download() -> None:
+        (py / "3.12.12" / "bin").mkdir(parents=True)
+        (py / "3.12.12" / "bin" / "python3").write_text("new")
+
+    rc, _ = _bwrap(monkeypatch, ["pipx", "interpreter", "upgrade"], cwd=work, roots=[], effect=download,
+                   returncode=1)
+    assert rc == 1
+    assert _tree(py) == before
+
+
+def test_a_failed_interpreter_upgrade_puts_back_the_builds_it_replaced(tmp_path: Path,
+                                                                     monkeypatch: pytest.MonkeyPatch) -> None:
+    """pipx swaps a newer build in over the old one (standalone_python.py: override=True). The old
+    build's large files are beyond a snapshot's size limit, so py is backed up whole, and put back
+    before the venvs whose python links into it, whose backups check what those links lead to."""
+    from packagealert.sandbox import dir_backup
+
+    home = _home(tmp_path, monkeypatch)
+    py = _pipx_home(home) / "py"
+    build = py / "3.12"
+    (build / "bin").mkdir(parents=True)
+    (build / "bin" / "python3").write_text("old python")
+    (build / "lib").mkdir()
+    (build / "lib" / "libpython3.12.so").write_bytes(b"old" * 1000)
+    venv = _app(home, "httpie")
+    (venv / "bin" / "python").symlink_to(build / "bin" / "python3")
+    work = home / "work"
+    work.mkdir()
+    before_py, before_venv = _tree(py), _tree(venv)
+
+    def swap_then_fail() -> None:
+        import shutil
+
+        shutil.rmtree(build)
+        (build / "bin").mkdir(parents=True)
+        (build / "bin" / "python3").write_text("new python")
+        (build / "lib").mkdir()
+        (build / "lib" / "libpython3.12.so").write_bytes(b"new" * 1000)
+
+    rc, _ = _bwrap(monkeypatch, ["pipx", "interpreter", "upgrade"], cwd=work, roots=[], effect=swap_then_fail,
+                   returncode=1, size_limit=100)
+    assert rc == 1
+    assert _tree(py) == before_py
+    assert _tree(venv) == before_venv
+    assert not list(dir_backup.BACKUP_ROOT.iterdir())
+
+
+@pytest.mark.parametrize(("argv", "name"), [(["pipx", "upgrade-shared"], "shared"),
+                                            (["pipx", "interpreter", "upgrade"], "py")])
+def test_a_failed_dry_run_removes_what_it_created_where_nothing_was(argv: list[str], name: str, tmp_path: Path,
+                                                                   monkeypatch: pytest.MonkeyPatch) -> None:
+    """With --no-change, a directory the command writes that did not exist before the run is gone
+    after it, even when the command fails."""
+    home = _home(tmp_path, monkeypatch)
+    d = _pipx_home(home) / name
+    _app(home, "httpie")
+    work = home / "work"
+    work.mkdir()
+
+    def create_then_fail() -> None:
+        (d / "lib").mkdir(parents=True, exist_ok=True)
+        (d / "lib" / "half-built").write_text("x")
+
+    rc, _ = _bwrap(monkeypatch, argv, cwd=work, roots=[], effect=create_then_fail, returncode=1, no_change=True)
+    assert rc == 1
+    assert not d.exists()
+
+
+def test_pipx_upgrade_shared_in_a_fresh_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """No pipx home yet: the lock beside the shared libraries needs its directory before the run,
+    and the libraries the run creates are removed by a rollback."""
+    from packagealert.parsers.process_args import _pipx_shared_libs
+
+    home = _home(tmp_path, monkeypatch)
+    work = home / "work"
+    work.mkdir()
+    shared = _pipx_shared_libs()
+    assert not shared.parent.exists()
+    rc, cmd = _bwrap(monkeypatch, ["pipx", "upgrade-shared"], cwd=work, roots=[], returncode=1, no_change=True)
+    assert rc == 1 and cmd
+    assert str(shared.parent / ".shared.lock") in {s for _, s, _ in _pairs(cmd, "--bind")}
+    assert not shared.exists()
+
+
+def test_pipx_upgrade_shared_rebuilt_on_another_python_is_scanned(tmp_path: Path,
+                                                                  monkeypatch: pytest.MonkeyPatch) -> None:
+    """upgrade-shared recreates broken shared libraries with venv --clear on pipx's own Python,
+    which may differ from the one they were built on: the site-packages it leaves is the one
+    scanned, and the run succeeds."""
+    import shutil
+
+    home = _home(tmp_path, monkeypatch)
+    shared = _pipx_home(home) / "shared"
+    (shared / "lib" / "python3.12" / "site-packages").mkdir(parents=True)
+    (shared / "pyvenv.cfg").write_text("home = /usr/bin\nversion = 3.12.12\n")
+    work = home / "work"
+    work.mkdir()
+    scanned: list[list[Path]] = []
+    real = runner_mod._collect_new_packages
+
+    def collect(targets, *a, **kw):
+        scanned.append(list(targets))
+        return real(targets, *a, **kw)
+
+    monkeypatch.setattr(runner_mod, "_collect_new_packages", collect)
+
+    def rebuild() -> None:
+        # venv --clear empties the directory, keeping it.
+        for entry in list(shared.iterdir()):
+            shutil.rmtree(entry) if entry.is_dir() else entry.unlink()
+        (shared / "lib" / "python3.13" / "site-packages").mkdir(parents=True)
+        (shared / "pyvenv.cfg").write_text("home = /usr/bin\nversion = 3.13.1\n")
+
+    rc, _ = _bwrap(monkeypatch, ["pipx", "upgrade-shared"], cwd=work, roots=[], effect=rebuild)
+    assert rc == 0
+    assert scanned == [[shared / "lib" / "python3.13" / "site-packages"]]
+
+
+def test_backups_linking_into_each_other_are_all_put_back_before_their_links_are_checked(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """a links into b and b into c, and the run changed what c holds: every backup goes back
+    first, so no link check sees a directory not yet put back, whatever the order."""
+    home = _home(tmp_path, monkeypatch)
+    venvs = {n: _app(home, n) for n in ("a", "b", "c")}
+    for n in "abc":
+        (venvs[n] / "data").write_text(f"{n} old")
+    (venvs["a"] / "bin" / "to-b").symlink_to(venvs["b"] / "data")
+    (venvs["b"] / "bin" / "to-c").symlink_to(venvs["c"] / "data")
+    work = home / "work"
+    work.mkdir()
+    before = {n: _tree(v) for n, v in venvs.items()}
+
+    def change_all() -> None:
+        for n in "abc":
+            (venvs[n] / "data").write_text(f"{n} new")
+
+    rc, _ = _bwrap(monkeypatch, ["pipx", "repair", "a", "b", "c"], cwd=work, roots=[], effect=change_all,
+                   returncode=1)
+    out = capsys.readouterr().out
+    assert rc == 1 and "Failed to restore" not in out
+    assert {n: _tree(v) for n, v in venvs.items()} == before
+
+
+def test_shared_libraries_whose_site_packages_leads_outside_after_the_run_are_rolled_back(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """Code the run executed replaced shared/lib with a link elsewhere: the scan would read that
+    place instead of the shared libraries, so the run fails and is rolled back."""
+    import shutil
+
+    home = _home(tmp_path, monkeypatch)
+    shared = _pipx_home(home) / "shared"
+    (shared / "lib" / "python3.12" / "site-packages").mkdir(parents=True)
+    (shared / "pyvenv.cfg").write_text("home = /usr/bin\nversion = 3.12.12\n")
+    elsewhere = home / "elsewhere"
+    (elsewhere / "python3.12" / "site-packages").mkdir(parents=True)
+    work = home / "work"
+    work.mkdir()
+    before = _tree(shared)
+
+    def redirect() -> None:
+        shutil.rmtree(shared / "lib")
+        (shared / "lib").symlink_to(elsewhere)
+
+    rc, _ = _bwrap(monkeypatch, ["pipx", "upgrade-shared"], cwd=work, roots=[], effect=redirect)
+    assert rc == 1
+    assert "outside" in "".join(capsys.readouterr().out.split("\n"))
+    assert _tree(shared) == before
+
+
+def _manifest(work: Path, *tools: str) -> None:
+    groups = "".join(f'{t} = ["{t}"]\n' for t in tools)
+    (work / "tools.toml").write_text(f'[project]\nname = "tools"\nversion = "0"\n\n[dependency-groups]\n{groups}\n'
+                                     "[tool.pipx]\n")
+
+
+def test_manifest_sync_prune_removing_a_venv_is_not_a_scan_failure(tmp_path: Path,
+                                                                   monkeypatch: pytest.MonkeyPatch) -> None:
+    """--prune uninstalls the tools its manifest leaves out: a venv gone after the run had nothing
+    installed into it, so the sync stands."""
+    import shutil
+
+    home = _home(tmp_path, monkeypatch)
+    keep, pruned = _app(home, "httpie"), _app(home, "black")
+    work = home / "work"
+    work.mkdir()
+    _manifest(work, "httpie")
+    rc, _ = _bwrap(monkeypatch, ["pipx", "manifest", "sync", "--prune", "tools.toml"], cwd=work, roots=[],
+                   effect=lambda: shutil.rmtree(pruned))
+    assert rc == 0
+    assert keep.is_dir() and not pruned.exists()
+
+
+@pytest.mark.parametrize(("argv", "manifest", "where"), [
+    # A tool the manifest declares is installed into, not pruned: moved anywhere, it fails.
+    (["pipx", "manifest", "sync", "--prune", "tools.toml"], ("httpie", "black"), "venvs/httpie/.active"),
+    (["pipx", "manifest", "sync", "--prune", "tools.toml"], ("httpie", "black"), ".trash/black-active"),
+    # Without --prune nothing is uninstalled.
+    (["pipx", "manifest", "sync", "tools.toml"], ("httpie",), ".trash/black-active"),
+    # A manifest that cannot be read declares nothing pa can rely on.
+    (["pipx", "manifest", "sync", "--prune", "tools.toml"], None, ".trash/black-active"),
+])
+def test_a_venv_that_vanishes_unless_pruned_fails_the_run(argv: list[str], manifest: tuple[str, ...] | None,
+                                                          where: str, tmp_path: Path,
+                                                          monkeypatch: pytest.MonkeyPatch) -> None:
+    home = _home(tmp_path, monkeypatch)
+    _app(home, "httpie")
+    black = _app(home, "black")
+    work = home / "work"
+    work.mkdir()
+    if manifest is None:
+        (work / "tools.toml").write_text("not = [toml")
+    else:
+        _manifest(work, *manifest)
+    dest = _pipx_home(home) / where
+
+    def move() -> None:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        black.rename(dest)
+
+    rc, _ = _bwrap(monkeypatch, argv, cwd=work, roots=[], effect=move)
+    assert rc == 1
+
+
+def test_shared_libraries_that_cannot_be_scanned_safely_after_the_run_are_rolled_back(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """An invalid pyvenv.cfg would make the whole directory the scan target, whose walk does not
+    follow the link the run left for lib: what was installed through it would go unscanned."""
+    import shutil
+
+    home = _home(tmp_path, monkeypatch)
+    shared = _pipx_home(home) / "shared"
+    (shared / "lib" / "python3.12" / "site-packages").mkdir(parents=True)
+    (shared / "pyvenv.cfg").write_text("home = /usr/bin\nversion = 3.12.12\n")
+    cache = home / ".cache" / "elsewhere"
+    (cache / "python3.12" / "site-packages").mkdir(parents=True)
+    work = home / "work"
+    work.mkdir()
+    before = _tree(shared)
+
+    def redirect() -> None:
+        shutil.rmtree(shared / "lib")
+        (shared / "lib").symlink_to(cache)
+        (shared / "pyvenv.cfg").write_text("version = not-a-version\n")
+
+    rc, _ = _bwrap(monkeypatch, ["pipx", "upgrade-shared"], cwd=work, roots=[], effect=redirect)
+    assert rc == 1
+    assert "cannot be scanned safely" in "".join(capsys.readouterr().out.split("\n"))
+    assert _tree(shared) == before
+
+
+def test_hidden_shared_libraries_set_by_pipx_shared_libs_are_scanned(tmp_path: Path,
+                                                                     monkeypatch: pytest.MonkeyPatch) -> None:
+    home = _home(tmp_path, monkeypatch)
+    shared = home / ".pipx-shared"
+    monkeypatch.setenv("PIPX_SHARED_LIBS", str(shared))
+    work = home / "work"
+    work.mkdir()
+    scanned: list[list[Path]] = []
+    real = runner_mod._collect_new_packages
+
+    def collect(targets, *a, **kw):
+        scanned.append(list(targets))
+        return real(targets, *a, **kw)
+
+    monkeypatch.setattr(runner_mod, "_collect_new_packages", collect)
+
+    def build() -> None:
+        (shared / "lib" / "python3.12" / "site-packages").mkdir(parents=True)
+        (shared / "pyvenv.cfg").write_text("home = /usr/bin\nversion = 3.12.12\n")
+
+    rc, _ = _bwrap(monkeypatch, ["pipx", "upgrade-shared"], cwd=work, roots=[], effect=build)
+    assert rc == 0
+    assert scanned == [[shared / "lib" / "python3.12" / "site-packages"]]
+
+
+@pytest.mark.parametrize("argv", [["pipx", "repair"], ["pipx", "manifest", "sync", "tools.toml"]])
+def test_a_damaged_venv_the_run_rebuilt_is_scanned(argv: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                   capsys: pytest.CaptureFixture[str]) -> None:
+    """A venv with no site-packages cannot be scanned before the run; once the run rebuilt it,
+    its site-packages is scanned (whole), and it is no longer reported as not scanned."""
+    import shutil
+
+    home = _home(tmp_path, monkeypatch)
+    _app(home, "httpie")
+    broken = _app(home, "black")
+    shutil.rmtree(broken / "lib")
+    work = home / "work"
+    work.mkdir()
+    scanned: list[list[Path]] = []
+    real = runner_mod._collect_new_packages
+
+    def collect(targets, *a, **kw):
+        scanned.append(list(targets))
+        return real(targets, *a, **kw)
+
+    monkeypatch.setattr(runner_mod, "_collect_new_packages", collect)
+    site = broken / "lib" / "python3.12" / "site-packages"
+    rc, _ = _bwrap(monkeypatch, argv, cwd=work, roots=[], effect=lambda: site.mkdir(parents=True))
+    assert rc == 0
+    assert site in scanned[0]
+    assert "not scanned" not in "".join(capsys.readouterr().out.split("\n")).split("Post-install scan")[-1]
+
+
+def test_a_damaged_venv_scanned_after_the_run_is_put_back_not_removed(tmp_path: Path,
+                                                                       monkeypatch: pytest.MonkeyPatch) -> None:
+    """upgrade-all snapshots the venvs directory rather than backing it up: the venv scanned again
+    after the run existed before it, so a dry run's rollback leaves it as it was."""
+    import shutil
+
+    home = _home(tmp_path, monkeypatch)
+    _app(home, "httpie")
+    broken = _app(home, "black")
+    shutil.rmtree(broken / "lib")
+    work = home / "work"
+    work.mkdir()
+    before = _tree(broken)
+    site = broken / "lib" / "python3.12" / "site-packages"
+    rc, _ = _bwrap(monkeypatch, ["pipx", "upgrade-all"], cwd=work, roots=[], effect=lambda: site.mkdir(parents=True),
+                   no_change=True)
+    assert rc == 0
+    assert broken.is_dir() and _tree(broken) == before
+
+
+@pytest.mark.parametrize("damage", ["no-site-packages", "invalid-pyvenv-cfg"])
+def test_a_named_damaged_venv_is_backed_up_and_scanned_once_rebuilt(damage: str, tmp_path: Path,
+                                                                    monkeypatch: pytest.MonkeyPatch) -> None:
+    """pipx repair healthy broken: the damaged venv is backed up whole like the healthy one, so a
+    dry run puts it back as it was, and what the rebuild installed in it is scanned."""
+    import shutil
+
+    home = _home(tmp_path, monkeypatch)
+    _app(home, "httpie")
+    broken = _app(home, "black")
+    if damage == "no-site-packages":
+        shutil.rmtree(broken / "lib")
+    else:
+        (broken / "pyvenv.cfg").write_text("version = bogus\n")
+    work = home / "work"
+    work.mkdir()
+    before = _tree(broken)
+    scanned: list[list[Path]] = []
+    real = runner_mod._collect_new_packages
+
+    def collect(targets, *a, **kw):
+        scanned.append(list(targets))
+        return real(targets, *a, **kw)
+
+    monkeypatch.setattr(runner_mod, "_collect_new_packages", collect)
+    site = broken / "lib" / "python3.12" / "site-packages"
+
+    def rebuild() -> None:
+        shutil.rmtree(broken)
+        site.mkdir(parents=True)
+        (broken / "pyvenv.cfg").write_text("home = /usr/bin\nversion = 3.12.12\n")
+
+    rc, _ = _bwrap(monkeypatch, ["pipx", "repair", "httpie", "black"], cwd=work, roots=[], effect=rebuild,
+                   no_change=True)
+    assert rc == 0
+    assert site in scanned[0]
+    assert _tree(broken) == before
+
+
+@pytest.mark.parametrize("dest", [".active", "renamed"])
+def test_a_venv_moved_aside_is_not_taken_for_removed(dest: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A venv the run moved to another name (hidden or not) is not an uninstall: a hidden one is
+    not scanned, so the run fails; a visible one is scanned under its new name."""
+    home = _home(tmp_path, monkeypatch)
+    _app(home, "httpie")
+    moved = _app(home, "black")
+    work = home / "work"
+    work.mkdir()
+    scanned: list[list[Path]] = []
+    real = runner_mod._collect_new_packages
+
+    def collect(targets, *a, **kw):
+        scanned.append(list(targets))
+        return real(targets, *a, **kw)
+
+    monkeypatch.setattr(runner_mod, "_collect_new_packages", collect)
+    _manifest(work, "httpie")
+    rc, _ = _bwrap(monkeypatch, ["pipx", "manifest", "sync", "--prune", "tools.toml"], cwd=work, roots=[],
+                   effect=lambda: moved.rename(moved.with_name(dest)))
+    if dest.startswith("."):
+        assert rc == 1
+    else:
+        assert rc == 0
+        assert moved.with_name(dest) / "lib" / "python3.12" / "site-packages" in scanned[0]
+
+
+@pytest.mark.parametrize(("argv", "manifest"), [
+    (["pipx", "manifest", "sync", "--prune", "tools.toml"], "tools.toml"),
+    (["pipx", "manifest", "sync", "tools.toml", "--prun"], "tools.toml"),
+    (["pipx", "manifest", "sync", "--prune", "--", "--odd.toml"], "--odd.toml"),
+    (["pipx", "manifest", "sync", "--", "--prune"], None),
+    (["pipx", "manifest", "sync", "tools.toml"], None),
+])
+def test_only_a_prune_option_names_the_manifest_whose_undeclared_venvs_may_vanish(
+        argv: list[str], manifest: str | None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """After --, --prune is the manifest's file name, and nothing is pruned."""
+    _home(tmp_path, monkeypatch)
+    parsed = parse_pipx_args(argv)
+    assert parsed is not None and parsed.pipx_prune_manifest == manifest

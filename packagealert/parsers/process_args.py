@@ -331,7 +331,7 @@ _UV_TOOL_VALUE_FLAGS = frozenset({
 })
 
 # Flags that consume the next argument as their value for `pipx install/inject/etc`.
-# Audited against: pipx 1.18.16 `pipx install --help` / `pipx inject --help`.
+# Audited against: pipx 1.19.2 (every pipx command the argparse oracle covers).
 _PIPX_VALUE_FLAGS = frozenset({
     "--python",
     "--suffix",
@@ -633,6 +633,13 @@ class ParsedInstall:
     # extra_write_home_dirs entry), not the root itself: pipx runpip writes one app's venv and
     # its lock beside it, so neither another app's venv nor the root is made writable.
     writes_only_named_envs: bool = False
+    # Directories of pipx's that its other commands only read, which this command writes, by
+    # name: "shared", its shared libraries (upgrade-shared), and "py", its standalone Pythons
+    # (interpreter upgrade). The sandbox makes each writable and restores it on rollback.
+    pipx_writes: list[str] = field(default_factory=list)
+    # pipx manifest sync --prune: the manifest (as given, relative to the process's working
+    # directory). pipx uninstalls every venv it does not declare, and only those may vanish.
+    pipx_prune_manifest: str | None = None
 
     @property
     def registry_name(self) -> str:
@@ -1475,6 +1482,25 @@ _PIPX_LONG_OPTIONS: dict[str, frozenset[str]] = {
         "--pip-args", "--python", "--quiet", "--skip-maintenance",
         "--system-site-packages", "--verbose",
     }),
+    # Read from pipx 1.19.2's own parser; manifest and interpreter: their sync and upgrade
+    # commands (lock, list and prune take a subset of the same options).
+    "repair": frozenset({
+        "--backend", "--fetch-missing-python", "--fetch-python", "--global",
+        "--help", "--output", "--python", "--quiet", "--skip-maintenance",
+        "--verbose",
+    }),
+    "upgrade-shared": frozenset({
+        "--global", "--help", "--output", "--pip-args", "--quiet",
+        "--skip-maintenance", "--verbose",
+    }),
+    "manifest": frozenset({
+        "--backend", "--global", "--help", "--output", "--prune", "--quiet",
+        "--skip-maintenance", "--verbose",
+    }),
+    "interpreter": frozenset({
+        "--global", "--help", "--output", "--quiet", "--skip-maintenance",
+        "--verbose",
+    }),
 }
 
 
@@ -1893,11 +1919,17 @@ def parse_pipx_args(argv: list[str]) -> ParsedInstall | None:
     if not args:
         return None
     subcmd = args[0]
+    nested = (_positionals(args[1:], _PIPX_VALUE_FLAGS) or [None])[0]
+    if subcmd == "repair":
+        # repair reinstalls the environments it names, or every one that cannot run its
+        # Python (pipx's commands/health.py repair()), as reinstall and reinstall-all do.
+        subcmd = "reinstall" if nested else "reinstall-all"
     # What each subcommand writes, measured with pipx 1.18.4 (tests/fixtures/pip_trial/README.md,
     # "Step 5"): install and reinstall (and reinstall-all) lock PIPX_HOME/.shared.lock and link
     # executables and manual pages; reinstall also renames the old venv into PIPX_HOME/.trash,
     # which must share a mount with the venvs. upgrade writes only the venvs (and its log).
-    recreates = subcmd in ("install", "reinstall", "reinstall-all")
+    # manifest sync and interpreter upgrade install and reinstall as those do (pipx 1.19.2's source).
+    recreates = subcmd in ("install", "reinstall", "reinstall-all", "manifest", "interpreter")
     tool_dirs = [_pipx_home() / "venvs", _pipx_bin_dir(), *([_pipx_man_dir()] if recreates else [])]
     home = _pipx_home() if recreates else None
     if subcmd in ("install", "upgrade", "reinstall"):
@@ -1944,9 +1976,36 @@ def parse_pipx_args(argv: list[str]) -> ParsedInstall | None:
             extra_write_home_dirs=tool_dirs, writable_tool_home=home,
             rebuilds_recorded_envs=subcmd != "install-all",
         )
-    if subcmd in ("run", "uninstall", "uninstall-all", "list", "environment",
-                  "ensurepath", "completions"):
-        return None
+    if subcmd == "manifest" and nested == "sync":
+        # Installs, upgrades or downgrades each tool its manifest declares (pipx's
+        # commands/manifest.py sync_manifest()), so it is sandboxed as install-all is: what
+        # the manifest names is not read here, and every venv is scanned after the run.
+        # With --prune, the venvs it does not declare are uninstalled.
+        manifest = (_positionals(args[1:], _PIPX_VALUE_FLAGS)[1:] or [None])[0]
+        options = args[:args.index("--")] if "--" in args else args  # after --, a file name
+        return ParsedInstall(
+            manager="pipx", packages=[], ecosystem="pypi", venv_exe=argv[0],
+            extra_write_home_dirs=tool_dirs, writable_tool_home=home,
+            pipx_prune_manifest=manifest if "--prune" in options else None,
+        )
+    if subcmd == "interpreter" and nested == "upgrade":
+        # Downloads newer standalone Pythons into PIPX_HOME/py and reinstalls every venv
+        # built on an older one (pipx's commands/interpreter.py upgrade_interpreters()).
+        return ParsedInstall(
+            manager="pipx", packages=[], ecosystem="pypi", venv_exe=argv[0],
+            extra_write_home_dirs=tool_dirs, writable_tool_home=home,
+            rebuilds_recorded_envs=True, pipx_writes=["py"],
+        )
+    if subcmd == "upgrade-shared":
+        # Installs pip into pipx's shared libraries, creating them first when they are missing
+        # or broken (pipx's shared_libs.py); nothing else of pipx's is written.
+        return ParsedInstall(
+            manager="pipx", packages=["pip"], ecosystem="pypi", venv_exe=argv[0],
+            pipx_writes=["shared"],
+        )
+    # Not gated: run and exec run an app (run fetches it into a cache first, as npx does: #94),
+    # and manifest lock only runs nab, a separate command, to write lock files; the others
+    # install nothing.
     return None
 
 
