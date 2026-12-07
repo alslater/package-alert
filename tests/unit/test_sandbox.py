@@ -9,6 +9,7 @@ import asyncio
 import json
 import os
 import shutil
+import stat
 import subprocess
 import unittest.mock
 from collections.abc import Collection
@@ -189,12 +190,258 @@ def _bind_pairs(cmd: list[str]) -> list[tuple[str, str]]:
     ]
 
 
+def _trust_outside(monkeypatch, tree):
+    """Count every directory outside *tree* as one only root and the user could change (pytest's
+    own sit in /tmp, which everyone can write), and make those inside it writable by the user
+    alone, whatever the umask made them."""
+    from packagealert.sandbox import bwrap
+
+    for d in [tree, *tree.rglob("*")]:
+        if d.is_dir() and not d.is_symlink():
+            d.chmod(0o755)
+    host_trusted = bwrap._host_trusted
+    monkeypatch.setattr(bwrap, "_host_trusted", lambda d: not d.is_relative_to(tree) or host_trusted(d))
+
+
+def _owned_by(status, uid):
+    """*status* (an os.stat_result) as if *uid* owned it."""
+    fields = list(status)
+    fields[stat.ST_UID] = uid
+    return os.stat_result(fields)
+
+
 class TestBuildCmd:
-    def test_ro_bind_root_present(self, tmp_path):
+    def test_root_is_the_sandboxs_own_and_read_only(self, tmp_path, monkeypatch):
+        """The root and each ancestor of $HOME are the sandbox's own directories, every other
+        entry in them is bound read-only (a symlink copied), $HOME is left for its tmpfs, and
+        the root is remounted read-only after every other mount."""
+        home = tmp_path / "top" / "home"
+        home.mkdir(parents=True)
+        (tmp_path / "top" / "other").mkdir()
+        (tmp_path / "top" / "link").symlink_to("other")
+        (home / "inside").mkdir()
+        monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+        from packagealert.sandbox import bwrap
+
+        listdir = os.listdir
+        # pytest's own directories can hold more entries than root_layout() binds one by one.
+        between = {p for p in tmp_path.parents if p != Path("/")} | {tmp_path}
+        monkeypatch.setattr(bwrap.os, "listdir", lambda d: [home.parts[len(Path(d).parts)]] if Path(d) in between
+                            else listdir(d))
+        _trust_outside(monkeypatch, tmp_path / "top")
         cmd = build_cmd(["uv", "sync"], [])
-        assert "--ro-bind" in cmd
-        idx = cmd.index("--ro-bind")
-        assert cmd[idx + 1] == "/" and cmd[idx + 2] == "/"
+        assert ["--ro-bind", "/", "/"] not in [cmd[i:i + 3] for i in range(len(cmd))]
+        top = str(tmp_path / "top")
+        assert cmd[cmd.index("--dir") + 1] == str(home.parents[-2])
+        assert "--dir" in cmd and top in [cmd[i + 1] for i, a in enumerate(cmd) if a == "--dir"]
+        assert ["--ro-bind", f"{top}/other", f"{top}/other"] in [cmd[i:i + 3] for i in range(len(cmd))]
+        assert ["--symlink", "other", f"{top}/link"] in [cmd[i:i + 3] for i in range(len(cmd))]
+        assert not [i for i, a in enumerate(cmd) if a in ("--ro-bind", "--bind") and cmd[i + 2] == str(home)]
+        assert not [i for i, a in enumerate(cmd) if a == "--ro-bind" and cmd[i + 1] in ("/proc", "/dev")]
+        # Every mount precedes the remount, and the root's own entries precede $HOME's tmpfs.
+        remount = cmd.index("--remount-ro")
+        assert cmd[remount + 1] == "/"
+        mounts = {"--ro-bind", "--bind", "--tmpfs", "--dir", "--symlink", "--dev", "--proc"}
+        assert all(i < remount for i, a in enumerate(cmd[:cmd.index("--")]) if a in mounts)
+        assert cmd.index("--dir") < cmd.index("--tmpfs", cmd.index("--tmpfs") + 1)
+
+    def test_a_crowded_ancestor_is_bound_whole(self, tmp_path, monkeypatch):
+        """An ancestor of $HOME with more entries than the command line could carry (a /home
+        with an account per user) is bound whole, and is not the sandbox's own."""
+        from packagealert.sandbox import bwrap
+
+        monkeypatch.setattr(bwrap, "_ROOT_LAYOUT_ENTRIES", 3)
+        crowded = tmp_path / "top" / "users"
+        home = crowded / "me" / "home"
+        home.mkdir(parents=True)
+        for name in ("a", "b", "c"):
+            (crowded / name).mkdir()
+        listdir = os.listdir
+        # Outside the test's tree, each directory holds just the next one on the way to $HOME.
+        monkeypatch.setattr(bwrap.os, "listdir", lambda d: listdir(d) if Path(d).is_relative_to(tmp_path / "top")
+                            else [home.parts[len(Path(d).parts)]])
+        _trust_outside(monkeypatch, tmp_path / "top")
+        looked_at: list[Path] = []
+        lstat = Path.lstat
+
+        def recording(self: Path) -> os.stat_result:
+            looked_at.append(self)
+            return lstat(self)
+
+        monkeypatch.setattr(Path, "lstat", recording)
+        layout = bwrap.root_layout(home)
+        assert layout is not None
+        assert layout.args[-3:] == ["--ro-bind", str(crowded), str(crowded)]
+        assert not [p for p in looked_at if p.parent == crowded], "its entries are not looked at one by one"
+        assert str(crowded / "a") not in layout.args and str(home) not in layout.args
+        assert crowded not in layout.own and home not in layout.own and crowded.parent in layout.own
+
+    @pytest.mark.parametrize("unsafe", ["group-writable", "sticky world-writable", "link of another account's"])
+    def test_an_ancestor_others_could_change_is_bound_whole(self, tmp_path, monkeypatch, unsafe):
+        """An ancestor of $HOME another account could change on the host (writable by others, or
+        holding a symlink another account owns) is bound whole, keeping the host's owner and
+        mode, rather than becoming the sandbox's own."""
+        from packagealert.sandbox import bwrap
+
+        top = tmp_path / "top"
+        shared = top / "shared"
+        home = shared / "me" / "home"
+        home.mkdir(parents=True)
+        listdir = os.listdir
+        monkeypatch.setattr(bwrap.os, "listdir", lambda d: listdir(d) if Path(d).is_relative_to(top)
+                            else [home.parts[len(Path(d).parts)]])
+        _trust_outside(monkeypatch, top)
+        if unsafe == "group-writable":
+            shared.chmod(0o775)
+        elif unsafe == "sticky world-writable":
+            shared.chmod(0o1777)
+        else:
+            (shared / "link").symlink_to("me")
+            lstat = Path.lstat
+            monkeypatch.setattr(Path, "lstat", lambda self: _owned_by(lstat(self), os.geteuid() + 7)
+                                if self == shared / "link" else lstat(self))
+        layout = bwrap.root_layout(home)
+        assert layout is not None
+        assert layout.args[-3:] == ["--ro-bind", str(shared), str(shared)]
+        assert shared not in layout.own and home not in layout.own and top in layout.own
+        assert str(shared / "link") not in layout.args
+
+    def test_a_root_others_could_change_is_bound_whole(self, tmp_path, monkeypatch):
+        from packagealert.sandbox import bwrap
+
+        monkeypatch.setattr(bwrap, "_host_trusted", lambda d: d != Path("/"))
+        assert bwrap.root_layout(tmp_path) is None
+
+    def test_directories_created_in_home_keep_a_mode_that_lets_others_write(self, tmp_path, monkeypatch):
+        """$HOME's tmpfs and the directories between it and what is bound there are the
+        sandbox's; one the host lets others write keeps that mode, so a tool checking who can
+        change a path sees what it would on the host."""
+        home = tmp_path / "home"
+        pipx = home / ".local" / "share" / "pipx"
+        pipx.mkdir(parents=True)
+        for d in (home, home / ".local", home / ".local" / "share", pipx):
+            d.chmod(0o755)
+        monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+
+        def perms(cmd: list[str]) -> list[list[str]]:
+            """Each --perms with the mount it applies to, /tmp's (the host's mode) left out."""
+            return [cmd[i:i + 4] for i, a in enumerate(cmd) if a == "--perms" and cmd[i + 3] != "/tmp"]
+
+        cmd = build_cmd(["pipx", "list"], [], home_ro_dirs=[pipx])
+        assert perms(cmd) == []
+        home.chmod(0o775)
+        (home / ".local").chmod(0o1777)
+        cmd = build_cmd(["pipx", "list"], [], home_ro_dirs=[pipx])
+        assert ["--perms", "0775", "--tmpfs", str(home)] in perms(cmd)
+        assert ["--perms", "1777", "--dir", str(home / ".local")] in perms(cmd)
+        assert cmd.index(str(home / ".local")) < cmd.index(str(pipx)), "created before what is bound inside it"
+        assert str(home / ".local" / "share") not in [cmd[i + 1] for i, a in enumerate(cmd) if a == "--dir"]
+
+    def test_directories_created_under_tmp_and_other_tmpfs_keep_a_mode_that_lets_others_write(
+            self, tmp_path, monkeypatch):
+        """/tmp's tmpfs and each one mounted over a path hide the host's directories as $HOME's
+        does: those between it and what is mounted there keep a mode that lets others write."""
+        import tempfile
+
+        monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path / "home"))
+        (tmp_path / "home").mkdir()
+        scratch = Path(tempfile.mkdtemp(dir="/tmp"))
+        try:
+            team = scratch / "team"
+            (team / "w").mkdir(parents=True)
+            team.chmod(0o1777)
+            over = tmp_path / "over"
+            (over / "shared" / "w").mkdir(parents=True)
+            (over / "shared").chmod(0o777)
+            cmd = build_cmd(["pipx", "list"], [team / "w", over / "shared" / "w"], extra_tmpfs=[over])
+            triples = [cmd[i:i + 4] for i in range(len(cmd))]
+            assert ["--perms", "1777", "--dir", str(team)] in triples
+            assert cmd.index(str(team)) > cmd.index("/tmp") and cmd.index(str(team)) < cmd.index(str(team / "w"))
+            assert ["--perms", "0777", "--dir", str(over / "shared")] in triples
+            assert cmd.index(str(over)) < cmd.index(str(over / "shared"))
+            assert str(scratch) not in cmd, "a directory only the user can write is made as the kernel makes it"
+        finally:
+            for d in (scratch, *scratch.rglob("*")):
+                d.chmod(0o755)
+            import shutil
+            shutil.rmtree(scratch)
+
+    def test_tmps_tmpfs_keeps_the_hosts_mode(self, tmp_path, monkeypatch):
+        """bwrap makes a tmpfs 0755 unless told otherwise; /tmp keeps the host's mode (1777), so
+        a tool checking /tmp itself refuses it inside the sandbox as on the host."""
+        import stat as st
+
+        mode = st.S_IMODE(Path("/tmp").stat().st_mode)
+        if not mode & (st.S_IWOTH | st.S_ISVTX):
+            pytest.skip("needs a /tmp others can write")
+        monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path / "home"))
+        (tmp_path / "home").mkdir()
+        cmd = build_cmd(["pipx", "list"], [])
+        at = [i for i in range(len(cmd) - 1) if cmd[i:i + 2] == ["--tmpfs", "/tmp"]]
+        assert len(at) == 1 and cmd[at[0] - 2:at[0]] == ["--perms", f"{mode:04o}"]
+
+    def test_a_linked_home_keeps_its_targets_mode(self, tmp_path, monkeypatch):
+        """bwrap mounts $HOME's tmpfs where a link there leads: the directory it names, whose
+        mode it keeps."""
+        real = tmp_path / "real-home"
+        (real / ".local").mkdir(parents=True)
+        real.chmod(0o775)
+        (real / ".local").chmod(0o755)
+        home = tmp_path / "home"
+        home.symlink_to(real)
+        monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+        cmd = build_cmd(["pipx", "list"], [], home_ro_dirs=[home / ".local"])
+        i = cmd.index(str(home))
+        assert cmd[i - 3:i] == ["--perms", "0775", "--tmpfs"]
+
+    def test_directories_created_under_a_linked_home_named_through_its_target_keep_their_mode(
+            self, tmp_path, monkeypatch):
+        """$HOME's tmpfs at a link is mounted where it leads, so a path mounted there named
+        through the target (PIPX_HOME=/srv/me/shared/pipx for $HOME /home/me -> /srv/me) has
+        its ancestors created in the tmpfs too, with the host's mode. Outside /tmp, whose own
+        tmpfs would cover them."""
+        import shutil
+        import tempfile
+
+        if not os.access("/dev/shm", os.W_OK):
+            pytest.skip("needs a writable /dev/shm")
+        base = Path(tempfile.mkdtemp(dir="/dev/shm"))
+        try:
+            real = base / "srv-me"
+            pipx = real / "shared" / "pipx"
+            pipx.mkdir(parents=True)
+            (real / "shared").chmod(0o777)
+            home = base / "home"
+            home.symlink_to(real)
+            monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+            cmd = build_cmd(["pipx", "list"], [], home_ro_dirs=[pipx])
+            quads = [cmd[i:i + 4] for i in range(len(cmd))]
+            assert ["--perms", "0777", "--dir", str(real / "shared")] in quads
+            assert cmd.index(str(real / "shared")) < cmd.index(str(pipx))
+        finally:
+            shutil.rmtree(base)
+
+    def test_created_home_dirs_follow_a_linked_home(self, tmp_path):
+        from packagealert.sandbox.bwrap import created_home_dirs
+
+        real = tmp_path / "srv-me"
+        (real / "shared" / "pipx").mkdir(parents=True)
+        home = tmp_path / "home"
+        home.symlink_to(real)
+        assert created_home_dirs(home, [real / "shared" / "pipx", home / ".cache" / "pip"]) == [
+            home, home / ".cache", real / "shared"]
+
+    def test_a_crowded_root_is_bound_whole(self, tmp_path, monkeypatch):
+        from packagealert.sandbox import bwrap
+
+        monkeypatch.setattr(bwrap, "_ROOT_LAYOUT_ENTRIES", 1)
+        assert bwrap.root_layout(tmp_path) is None
+
+    def test_root_is_bound_whole_when_home_cannot_be_resolved(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path / "missing"))
+        cmd = build_cmd(["uv", "sync"], [])
+        assert cmd[1:4] == ["--ro-bind", "/", "/"]
+        assert "--remount-ro" not in cmd
 
     def test_double_dash_separates_bwrap_and_user_cmd(self, tmp_path):
         cmd = build_cmd(["uv", "sync"], [])

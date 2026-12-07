@@ -145,7 +145,8 @@ def test_a_carriage_return_inside_a_git_file_is_taken_literally(tmp_path: Path, 
     rc, cmd = _run(monkeypatch, argv, cwd=proj)
     assert rc == 0
     assert _index(cmd, "--ro-bind", proj / ".git") > _index(cmd, "--bind", proj)
-    assert not [i for i in range(len(cmd) - 1) if cmd[i] == "--ro-bind" and cmd[i + 1] == str(proj)]
+    writable = _index(cmd, "--bind", proj)
+    assert not [i for i in range(writable, len(cmd) - 1) if cmd[i] == "--ro-bind" and cmd[i + 1] == str(proj)]
 
 
 @pytest.mark.parametrize("argv", _COMMANDS, ids=["install", "shell"])

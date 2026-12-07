@@ -64,6 +64,9 @@ _EDITABLE_FLAGS = frozenset({"--editable", "-e"})
 _IGNORED_FLAGS = frozenset({"--force-reinstall"})
 # pipx_metadata_version values pipx 1.18.4 and 1.18.16 read (its current one and the legacy ones it converts).
 _METADATA_VERSIONS = frozenset({f"0.{n}" for n in range(1, 13)})
+# And pipx 1.19.3's 0.13, which adds each package's preinstall_packages: specs pipx installs first, a local
+# one only a built wheel (read, never built in place). Read for what a rebuild builds from, not for a fix.
+_RECORD_VERSIONS = _METADATA_VERSIONS | {"0.13"}
 
 
 class MetadataError(LockfileError):
@@ -181,11 +184,12 @@ def _package(entry: object, *, main: bool) -> tuple[PipxPackage, list[str]]:
     return PipxPackage(spec, name, tuple(kept), editable, _is_local(spec), main), unsupported
 
 
-def read_metadata(text: str) -> PipxMetadata:
-    """Parse a pipx_metadata.json; MetadataError when it is not an app's record. Nothing else
-    is raised, whatever shape a value has."""
+def read_metadata(text: str, *, versions: frozenset[str] = _METADATA_VERSIONS) -> PipxMetadata:
+    """Parse a pipx_metadata.json; MetadataError when it is not an app's record or its
+    pipx_metadata_version is not one of *versions*. Nothing else is raised, whatever shape a
+    value has."""
     try:
-        return _read_metadata(text)
+        return _read_metadata(text, versions)
     except MetadataError:
         raise
     except RecursionError:
@@ -194,14 +198,14 @@ def read_metadata(text: str) -> PipxMetadata:
         raise MetadataError(f"not a pipx metadata file ({exc})") from None
 
 
-def _read_metadata(text: str) -> PipxMetadata:
+def _read_metadata(text: str, versions: frozenset[str]) -> PipxMetadata:
     doc = json.loads(text)
     if not isinstance(doc, dict) or not isinstance(doc.get("main_package"), dict):
         raise MetadataError("not a pipx metadata file (no main_package)")
     if _has_nul(doc):
         raise MetadataError("not a pipx metadata file (contains a NUL character)")
     version = doc.get("pipx_metadata_version")
-    if version not in _METADATA_VERSIONS:
+    if version not in versions:
         raise MetadataError(f"unsupported pipx metadata version {version}")
     injected_doc = doc.get("injected_packages", {})
     if not isinstance(injected_doc, dict):
@@ -637,11 +641,29 @@ def lock_file(app: str, venvs: Path) -> Path:
     return venvs / f".{canonicalize_name(app)}.lock"
 
 
-def trial_lock_files(argv: list[str], venvs: Path) -> list[Path]:
-    """The one file a trial writes outside its scratch copy: the app's lock (pipx crashes on a
-    read-only one before pip starts)."""
+def metadata_record(app: str, venvs: Path) -> Path:
+    """The record of an app's metadata pipx 1.19.3 and later keep beside its venv while they
+    change the venv, and recover from after an interrupted run (``PipxMetadata._checkpoint``)."""
+    return venvs / f".{app}.txn"
+
+
+def shared_lock_file(shared: Path) -> Path:
+    """The lock pipx 1.19.3 and later open read-write beside its shared libraries before runpip
+    refreshes an app's link to them (``SharedLibs._maintenance_lock()``). pipx resolves the
+    shared libraries' path first (``paths.py``), so when it is a link the lock lies beside its
+    target, named after it."""
+    try:
+        shared = shared.resolve()
+    except (OSError, RuntimeError):
+        pass
+    return shared.with_name(f".{shared.name}.lock")
+
+
+def trial_lock_files(argv: list[str], venvs: Path, shared: Path) -> list[Path]:
+    """The files a trial writes outside its scratch copy: the app's lock, and from pipx 1.19.3
+    the shared libraries' (pipx crashes on a read-only one before pip starts)."""
     app = _trial_app(argv)
-    return [lock_file(app, venvs)] if app else []
+    return [lock_file(app, venvs), shared_lock_file(shared)] if app else []
 
 
 def trial_checkouts(argv: list[str], venvs: Path) -> list[Path]:
@@ -739,12 +761,14 @@ def venvs_problem(venvs: Path, home: Path) -> str | None:
 
 def recorded_checkouts(apps: Sequence[str], venvs: Path) -> list[Path]:
     """The local directories the pipx apps *apps* (every app in *venvs* when empty) are built
-    from, read from each one's pipx_metadata.json (the command names only the app): what
+    from, read from each one's record (_record_text(); the command names only the app): what
     ``pipx reinstall``/``upgrade`` and their -all forms build from in place. An app whose
-    metadata cannot be read contributes nothing, so its rebuild cannot see its source."""
+    record cannot be read contributes nothing, so its rebuild cannot see its source. The record of
+    each venv an interrupted reinstall left backed up in pipx's trash for one of those apps
+    (every one when *apps* is empty) is read too: pipx 1.19.3 and later restore it before the
+    rebuild (transaction.py recover_reinstall()), and reinstall-all rebuilds an app left only
+    there."""
     from packaging.utils import canonicalize_name
-
-    from packagealert import safe_read
 
     if apps:
         names = [n for app in apps for n in dict.fromkeys((app, canonicalize_name(app)))]
@@ -752,17 +776,64 @@ def recorded_checkouts(apps: Sequence[str], venvs: Path) -> list[Path]:
         try:
             names = sorted(d.name for d in venvs.iterdir() if not d.name.startswith(".") and d.is_dir())
         except OSError:
-            return []
-    out: list[Path] = []
+            names = []
+    texts: list[str] = []
     for name in names:
         if "/" in name or name in (".", ".."):
             continue
         try:
-            meta = read_metadata(safe_read.read_text(venvs / name / METADATA, errors="replace"))
-        except (OSError, MetadataError):
+            texts.append(_record_text(venvs, name))
+        except OSError:
+            continue
+    wanted = {canonicalize_name(n) for n in names}
+    for app, backup in _trash_backups(venvs):
+        if not apps or canonicalize_name(app) in wanted:
+            try:
+                texts.append(_backup_record_text(backup))
+            except OSError:
+                continue
+    out: list[Path] = []
+    for text in texts:
+        try:
+            meta = read_metadata(text, versions=_RECORD_VERSIONS)
+        except MetadataError:
             continue
         out += [c for c in _checkouts(meta) if c not in out]
     return out
+
+
+def _trash_backups(venvs: Path) -> list[tuple[str, Path]]:
+    """Each venv an interrupted reinstall left backed up in pipx's trash (``.trash`` or ``trash``
+    beside *venvs*) that pipx restores, with the app it is restored to (_pipx_pending_backups());
+    none from a trash that cannot be listed."""
+    from packagealert.languages.python import _pipx_pending_backups
+
+    out: list[tuple[str, Path]] = []
+    for trash in (venvs.parent / ".trash", venvs.parent / "trash"):
+        try:
+            out += _pipx_pending_backups(trash)
+        except OSError:
+            continue
+    return out
+
+
+def _backup_record_text(backup: Path) -> str:
+    """The record of the venv backed up at *backup*. OSError when there is none to read."""
+    from packagealert import safe_read
+
+    return safe_read.read_text(backup / METADATA, errors="replace", follow_symlinks=False)
+
+
+def _record_text(venvs: Path, name: str) -> str:
+    """The record pipx reads for the app in ``venvs/name``: pipx 1.19.3 reads the recovery record
+    an interrupted command left, ``venvs/.<name>.txn``, in place of the app's pipx_metadata.json,
+    and neither when that record is not a regular file. OSError when there is none to read."""
+    from packagealert import safe_read
+
+    try:
+        return safe_read.read_text(venvs / f".{name}.txn", errors="replace", follow_symlinks=False)
+    except FileNotFoundError:
+        return safe_read.read_text(venvs / name / METADATA, errors="replace")
 
 
 def rebuild_checkouts(argv: list[str], cwd: Path, venvs: Path) -> list[Path]:

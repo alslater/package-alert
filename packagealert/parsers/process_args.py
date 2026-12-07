@@ -699,6 +699,12 @@ class ParsedInstall:
     # them; None when one is known only after a build (`pipx install <URL or path>`), so every
     # venv counts. Empty for any other command.
     pipx_venvs: list[str] | None = field(default_factory=list)
+    # The values of a pipx command's --python options, as given: the interpreter it creates or
+    # recreates environments with.
+    pipx_pythons: list[str] = field(default_factory=list)
+    # When a pipx command fetches a standalone Python, as its own options say (--fetch-python,
+    # --fetch-missing-python): "never", "missing" or "always"; None when they do not say.
+    pipx_fetch_python: str | None = None
     # The command writes only the environments it names under its manager's root (the first
     # extra_write_home_dirs entry), not the root itself: pipx runpip writes one app's venv and
     # its lock beside it, so neither another app's venv nor the root is made writable.
@@ -710,6 +716,13 @@ class ParsedInstall:
     # pipx manifest sync --prune: the manifest (as given, relative to the process's working
     # directory). pipx uninstalls every venv it does not declare, and only those may vanish.
     pipx_prune_manifest: str | None = None
+    # pipx install-all: its spec file (as given, relative to the process's working directory).
+    # pipx 1.19.3 and later check the owners of the local paths it names before using them.
+    pipx_spec_file: str | None = None
+    # A pipx command that creates environments without making the whole pipx home writable
+    # (install-all, upgrade --install): pipx 1.19.3 and later check the owner of the interpreter it
+    # creates them with, as for those that do (writable_tool_home).
+    pipx_creates_envs: bool = False
 
     @property
     def registry_name(self) -> str:
@@ -2590,7 +2603,34 @@ def parse_pipx_args(argv: list[str], *, with_pip_args: bool = True) -> ParsedIns
         {sub: _single_version(opts) for sub, opts in _PIPX_LONG_OPTIONS.items()},
     )
     result = _parse_pipx_command(argv[0], args)
+    if result is not None:
+        result.pipx_pythons = _value_flag_args(args[1:], frozenset({"--python"}))
+        result.pipx_fetch_python = _pipx_fetch_option(args[1:])
+        options = args[:args.index("--")] if "--" in args else args  # after --, a package
+        result.pipx_creates_envs = args[0] == "install-all" or (args[0] == "upgrade" and "--install" in options)
     return _with_pipx_pip_args(result, args) if result is not None and with_pip_args else result
+
+
+def _pipx_fetch_option(args: list[str]) -> str | None:
+    """The last of a pipx command's --fetch-python values (``--fetch-missing-python`` is
+    ``missing``), before any ``--``; None when it gives none."""
+    found: str | None = None
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg == "--":
+            break
+        if arg == "--fetch-missing-python":
+            found = "missing"
+        elif arg.startswith("--fetch-python="):
+            found = arg.partition("=")[2]
+        elif arg == "--fetch-python":
+            found = args[i + 1] if i + 1 < len(args) else None
+            i += 1
+        elif arg in _PIPX_VALUE_FLAGS:
+            i += 1
+        i += 1
+    return found
 
 
 def _parse_pipx_command(exe: str, args: list[str]) -> ParsedInstall | None:
@@ -2649,10 +2689,12 @@ def _parse_pipx_command(exe: str, args: list[str]) -> ParsedInstall | None:
     if subcmd in ("upgrade-all", "reinstall-all", "install-all"):
         # Packages are unknown but the command installs/upgrades tool venvs —
         # sandbox it with the full venvs dir writable so no install escapes.
+        spec = _positionals(args[1:], _PIPX_VALUE_FLAGS)[:1] if subcmd == "install-all" else []
         return ParsedInstall(
             manager="pipx", packages=[], ecosystem="pypi", venv_exe=exe,
             extra_write_home_dirs=tool_dirs, writable_tool_home=home,
             rebuilds_recorded_envs=subcmd != "install-all",
+            pipx_spec_file=spec[0] if spec else None,
         )
     if subcmd == "manifest" and nested == "sync":
         # Installs, upgrades or downgrades each tool its manifest declares (pipx's

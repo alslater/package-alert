@@ -5019,9 +5019,12 @@ def test_pipx_runpip_targets_the_apps_venv(monkeypatch, tmp_path):
     targets = lang.resolve_sandbox_targets(parsed, cwd)
     assert targets.scan_targets == [site]
     assert not any(p == venv / "httpie" or "httpie/httpie" in str(p) for p in targets.write_dirs)
-    # Only the app's own venv and its lock, never the venvs directory (another app's venv).
+    # Only the app's own venv and its lock, never the venvs directory (another app's venv), which
+    # is writable only for pipx's record of the app (transient_dirs); and the shared libraries' lock.
     assert home / "venvs" not in targets.write_dirs and venv in targets.write_dirs
-    assert targets.write_files == [home / "venvs" / ".httpie.lock"]
+    assert targets.write_files == [home / "venvs" / ".httpie.lock", home / ".shared.lock"]
+    assert targets.transient_dirs == [home / "venvs"]
+    assert targets.transient_keep == [home / "venvs" / ".httpie.txn"]
     assert venv / "bin" in targets.snapshot_only_dirs
     assert home / "shared" not in targets.write_dirs
     assert _pipx_bin_dir() not in targets.write_dirs

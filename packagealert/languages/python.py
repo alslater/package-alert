@@ -9,10 +9,11 @@ import os
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import tempfile
 import tomllib
-from collections.abc import Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -1774,8 +1775,9 @@ _PIPX_CHECKOUT_WHY = "whose shared libraries pa run keeps read-only and whose ve
 
 # pipx's own settings, passed to a sandboxed pipx command as the user set them, so it builds
 # and links as it would outside the sandbox (PIPX_DEFAULT_PYTHON picks the interpreter a
-# reinstall rebuilds the venv with).
-_PIPX_VALUE_SETTINGS = ("PIPX_DEFAULT_PYTHON", "PIPX_DEFAULT_BACKEND")
+# reinstall rebuilds the venv with), and picks the interpreters the host checked the owners of
+# (_pipx_owner_checked() reads the fetch settings from this process's environment).
+_PIPX_VALUE_SETTINGS = ("PIPX_DEFAULT_PYTHON", "PIPX_DEFAULT_BACKEND", "PIPX_FETCH_PYTHON", "PIPX_FETCH_MISSING_PYTHON")
 
 
 def _forward_pipx_settings(sandbox_env: dict[str, str], home_ro: list[Path]) -> None:
@@ -1847,6 +1849,451 @@ def _pipx_write_problem(name: str, d: Path) -> str | None:
 def _pipx_venvs_dir() -> Path:
     from packagealert.parsers.process_args import _pipx_home
     return _pipx_home() / "venvs"
+
+
+def _pipx_owner_checked(parsed: Any, cwd: Path) -> tuple[list[Path], bool]:
+    """The paths pipx 1.19.3 and later refuse to use unless only root and the user can change them
+    (SandboxTargets.owner_checked): its home, venvs and shared libraries, the Python and
+    site-packages (_site_packages_dirs()) of each environment the command uses, the shared
+    libraries' Python, and, for a command that creates
+    environments (install-all and upgrade --install among them, ParsedInstall.pipx_creates_envs)
+    or names an interpreter, the interpreter it creates them with: each --python given as a path or a
+    command on the PATH (_pipx_python_commands(): each one there), else PIPX_DEFAULT_PYTHON, else the one pipx
+    itself runs on (its executable's ``#!`` line); and what an install-all spec file names
+    (_pipx_spec_paths()). And whether that is every path it may check: not when an interpreter
+    is found some other way (``--python 3.12`` through a Python manager), pipx's own cannot be
+    read, the spec file cannot, or an environment's site-packages cannot be listed, which
+    SandboxTargets.owner_checks_incomplete must then say,
+    since under the overflow uid what another account owns would look like the user's."""
+    from packagealert.parsers.process_args import _pipx_home, _pipx_shared_libs
+
+    venvs = _pipx_venvs_dir()
+    shared = _pipx_shared_libs()
+    paths = [_pipx_home(), venvs, shared, shared / "bin" / "python"]
+    complete = True
+    if isinstance(spec := getattr(parsed, "pipx_spec_file", None), str):
+        if (named := _pipx_spec_paths(cwd / spec, venvs)) is None:
+            complete = False
+        else:
+            paths += [p for p in named if p not in paths]
+    if getattr(parsed, "extra_write_home_dirs", None):
+        for env in _named_or_every_env(venvs, _tool_venv_names(parsed)):
+            paths.append(env / "bin" / "python")
+            try:
+                paths += [p for p in _site_packages_dirs(env) if p not in paths]
+            except OSError:
+                complete = False
+    if _pipx_writes_bin_dir(parsed):
+        # pipx removes a launcher or manual page only when no other account can change the
+        # way to it (commands/common.py _can_remove_resource()), so these directories and the
+        # ``man*`` ones in the man directory are checked as the rest are.
+        from packagealert.parsers.process_args import _pipx_bin_dir, _pipx_man_dir
+
+        man = _pipx_man_dir()
+        try:
+            dirs = [_pipx_bin_dir(), man, *(sorted(man.glob("man*")) if man.is_dir() else [])]
+        except OSError:
+            dirs, complete = [_pipx_bin_dir(), man], False
+        paths += [d for d in dirs if d not in paths]
+    # An interpreter given on any command is checked too, whether or not pipx uses it there.
+    if (getattr(parsed, "writable_tool_home", None) is None and not _pipx_writes(parsed)
+            and getattr(parsed, "pipx_creates_envs", False) is not True and not getattr(parsed, "pipx_pythons", None)):
+        return paths, complete
+    pythons = [p for p in getattr(parsed, "pipx_pythons", None) or [] if isinstance(p, str) and p]
+    named = bool(pythons)
+    fetch = _pipx_fetch_python(parsed)
+    if not pythons and (default := os.environ.get("PIPX_DEFAULT_PYTHON")):
+        pythons = [default]
+    for python in pythons:
+        if named and fetch == "always":
+            # pipx takes a standalone build from its cache for a version given with --python, and
+            # refuses a path (interpreter.py find_python_interpreter()).
+            paths.append(_pipx_standalone_python(python))
+        elif "/" in python:
+            paths.append(cwd / Path(python).expanduser())
+        elif found := _pipx_python_commands(python):
+            paths += [p for p in found if p not in paths]
+        elif named and fetch == "missing" and not _on_path("py"):
+            paths.append(_pipx_standalone_python(python))
+        else:
+            complete = False
+    if not pythons:
+        if (own := _shebang_interpreters(getattr(parsed, "venv_exe", None))) is not None:
+            paths += [p for p in own if p not in paths]
+        else:
+            complete = False
+    return paths, complete
+
+
+# pipx's FetchPythonOptions, from --fetch-python (or --fetch-missing-python), else PIPX_FETCH_PYTHON,
+# else PIPX_FETCH_MISSING_PYTHON (_env_parsing.py compute_fetch_python()).
+_PIPX_FALSE_WORDS = frozenset({"", "0", "false", "f", "no", "n", "off"})
+# The Python minors pipx 1.19.3 looks for, newest first, when a package's requires-python rules out
+# the interpreter it would use (requires_python.py _candidate_versions(): 3.15 down to its minimum).
+_PIPX_FALLBACK_MINORS = tuple(f"3.{minor}" for minor in range(15, 10, -1))
+
+
+def _pipx_fetch_python(parsed: Any) -> str:
+    """When pipx fetches a standalone Python: ``never``, ``missing`` or ``always``."""
+    if isinstance(value := getattr(parsed, "pipx_fetch_python", None), str) and value:
+        return value
+    if value := os.environ.get("PIPX_FETCH_PYTHON"):
+        return value
+    missing = os.environ.get("PIPX_FETCH_MISSING_PYTHON", "").strip().lower() not in _PIPX_FALSE_WORDS
+    return "missing" if missing else "never"
+
+
+def _pipx_standalone_python(version: str) -> Path:
+    """The interpreter of the standalone build pipx keeps in its cache for *version*
+    (standalone_python.py download_python_build_standalone(): ``<home>/py/<version>/bin/python3``,
+    a leading ``python`` or ``cpython`` dropped), which it reuses once fetched."""
+    from packagealert.parsers.process_args import _pipx_home
+
+    return _pipx_home() / "py" / re.sub(r"[c]?python", "", version) / "bin" / "python3"
+
+
+def _pipx_fallback_interpreters(parsed: Any) -> tuple[list[Path], bool]:
+    """The interpreters a pipx command that creates environments without ``--python`` may use
+    instead of its own when a package's requires-python rules that out (commands/install.py
+    _supported_python(), requires_python.py interpreter_for()): each ``python3.X`` on the PATH
+    for the minors pipx tries (_on_path()), and, when it may fetch one, the standalone build it
+    would keep for each (_pipx_standalone_python()). Which one, if any, depends on the package,
+    so these are SandboxTargets.owner_checked_fallbacks. With whether that is all of them: not
+    when a ``py`` launcher on the PATH may pick one pa cannot name."""
+    if getattr(parsed, "pipx_pythons", None):
+        return [], True
+    if (getattr(parsed, "writable_tool_home", None) is None and not _pipx_writes(parsed)
+            and getattr(parsed, "pipx_creates_envs", False) is not True):
+        return [], True
+    fetch = _pipx_fetch_python(parsed)
+    paths: list[Path] = []
+    for minor in _PIPX_FALLBACK_MINORS:
+        paths += [p for p in _on_path(f"python{minor}") if p not in paths]
+        if fetch != "never":
+            paths.append(_pipx_standalone_python(minor))
+    return paths, not _on_path("py")
+
+
+def _pipx_writes_bin_dir(parsed: Any) -> bool:
+    """Whether a pipx command writes its bin directory (it exposes or removes apps)."""
+    from packagealert.parsers.process_args import _pipx_bin_dir
+
+    return _pipx_bin_dir() in (getattr(parsed, "extra_write_home_dirs", None) or [])
+
+
+def _pipx_exposed_by_others(parsed: Any) -> bool:
+    """Whether running a pipx command that exposes apps as the overflow uid would let it remove a
+    launcher or manual page that is not the user's: pipx 1.19.3 and later remove one only when the
+    user owns it (commands/common.py _can_remove_resource(): root's does not count), and under
+    the overflow uid root's would look like the user's. True when its bin directory, its man
+    directory or one of the ``man*`` directories in it (each followed when a link, as pipx resolves
+    them and the sandbox binds their targets) holds an entry the user does not own, or cannot be
+    listed; False for a command that does not write its bin directory."""
+    from packagealert.parsers.process_args import _pipx_bin_dir, _pipx_man_dir
+
+    if not _pipx_writes_bin_dir(parsed):
+        return False
+    me = os.geteuid()
+    man = _pipx_man_dir()
+    try:
+        dirs = [_pipx_bin_dir(), man, *(sorted(man.glob("man*")) if man.is_dir() else [])]
+        for d in dirs:
+            try:
+                names = os.listdir(d)
+            except (FileNotFoundError, NotADirectoryError):
+                continue  # none, or removed meanwhile: nothing of another's in it
+            for name in names:
+                try:
+                    if (d / name).lstat().st_uid != me:
+                        return True
+                except FileNotFoundError:
+                    continue  # removed meanwhile; the others are still checked
+    except OSError:
+        return True
+    return False
+
+
+def _site_packages_dirs(env: Path) -> list[Path]:
+    """Each site-packages directory of the environment *env* (``lib*/*/site-packages``:
+    python3.12, pypy3.10), as named and resolved: pipx 1.19.3 and later check the owners of an
+    app's (resolved) before pointing it at the shared libraries (shared_libs.py
+    write_shared_pth()). None when *env* does not exist. OSError when a directory on the way
+    cannot be listed or searched, which a glob would skip without saying so."""
+    def listing(directory: Path) -> list[str]:
+        try:
+            return sorted(os.listdir(directory))
+        except (FileNotFoundError, NotADirectoryError):
+            return []  # none, a file, or removed meanwhile
+
+    out: list[Path] = []
+    for lib in (env / n for n in listing(env) if n.startswith("lib")):
+        for version in listing(lib):
+            found = lib / version / "site-packages"
+            try:
+                found.lstat()
+            except (FileNotFoundError, NotADirectoryError):
+                continue
+            out += [p for p in (found, Path(os.path.realpath(found))) if p not in out]
+    return out
+
+
+def _pipx_spec_paths(spec: Path, venvs: Path) -> list[Path] | None:
+    """The local paths the ``pipx install-all`` spec file *spec* may name (ownership.named_paths()):
+    pipx 1.19.3 and later check the owners of the sources, interpreters and pip arguments it
+    replays from each entry, relative ones in the entry's venv. None when it cannot be read
+    (nested too deeply included) or what it names cannot be parsed."""
+    from packaging.utils import canonicalize_name
+
+    from packagealert.sandbox import ownership
+
+    try:
+        data = json.loads(safe_read.read_text(spec) or "null")
+        entries = data.get("venvs") if isinstance(data, dict) else None
+        out = ownership.named_paths(_json_strings(data), venvs)
+        for name, entry in entries.items() if isinstance(entries, dict) else ():
+            envs = [venvs / str(name)]
+            main = entry.get("metadata", {}).get("main_package") if isinstance(entry, dict) else None
+            if isinstance(main, dict) and isinstance(package := main.get("package"), str):
+                envs.append(venvs / canonicalize_name(f"{package}{main.get('suffix') or ''}"))
+            for env in envs:
+                out += [p for p in ownership.named_paths(_json_strings(entry), env) if p not in out]
+    except (OSError, ValueError, RecursionError, AttributeError):
+        return None
+    return out
+
+
+def _pipx_python_commands(python: str) -> list[Path]:
+    """The commands on the PATH pipx 1.19.3 and later may run for ``--python`` *python* when it
+    is not a path (interpreter.py find_python_interpreter()): a name that is not a version as it
+    is, and a final release's version by the command of its major and minor (``3.14.0`` is
+    ``python3.14``); each one on the PATH (_on_path()). None when there is none; pipx then asks
+    a Python manager or fetches one."""
+    from packaging.version import InvalidVersion, Version
+
+    try:
+        version = Version(python)
+    except InvalidVersion:
+        return _on_path(python)
+    if version.epoch or version.is_devrelease or version.is_postrelease or version.is_prerelease:
+        return []
+    return _on_path(f"python{'.'.join(python.split('.')[:2])}")
+
+
+def _on_path(name: str) -> list[Path]:
+    """Each executable named *name* in a directory on the PATH, in order, up to the first the
+    sandbox certainly shows, with every link it leads through (``_sandbox_shows_through_links()``). The sandbox passes the same
+    PATH on but hides the home and /tmp behind a tmpfs, so the command it runs may be a later
+    one than the host would run, though never one past a directory it shows."""
+    if "/" in name or not name:
+        return []
+    out: list[Path] = []
+    for directory in os.environ.get("PATH", "").split(os.pathsep):
+        candidate = Path(directory or ".") / name
+        if candidate not in out and candidate.is_file() and os.access(candidate, os.X_OK):
+            out.append(candidate)
+            if _sandbox_shows_through_links(candidate):
+                break
+    return out
+
+
+def _sandbox_shows_through_links(path: Path) -> bool:
+    """Whether the sandbox shows *path* and every link on the way to what it names, one in an
+    ancestor included (_sandbox_shows(); ownership._locations() walks them as pipx does): a link
+    the sandbox hides is broken there, whatever directory it is reached from."""
+    from packagealert.sandbox import ownership
+
+    if not _sandbox_shows(path):
+        return False
+    for location, status, _ in ownership._locations(path):
+        if status is None or (stat.S_ISLNK(status.st_mode) and not _sandbox_shows(location)):
+            return False
+    return True
+
+
+def _sandbox_shows(directory: Path) -> bool:
+    """Whether the running command's sandbox shows *directory* as the host has it, judged as
+    written and resolved, from the layout the runner settles before the plugins are asked
+    (``SANDBOX_*`` in packagealert.parsers.process_args): it lies outside /tmp, the home and
+    each ``sandbox.extra_tmpfs`` directory (each covered by an empty tmpfs), or in a read-only
+    bind that shows part of them again (the runtime installations, ``sandbox.extra_ro_paths``),
+    and under none of the plugins' hidden paths or the log directories laid over afterwards.
+    False outside a sandboxed command, where that layout is not known."""
+    from packagealert.parsers.process_args import (
+        SANDBOX_ENV,
+        SANDBOX_HIDDEN,
+        SANDBOX_HOME_VISIBLE,
+        SANDBOX_POST_RO_TMPFS,
+        SANDBOX_TMPFS,
+    )
+
+    if SANDBOX_ENV.get() is None:
+        return False
+
+    def both(paths: Iterable[Path]) -> set[Path]:
+        return {q for p in paths for q in (p.absolute(), p.resolve())}
+
+    try:
+        forms = both([directory])
+        covered = both([Path.home(), Path("/tmp"), *SANDBOX_TMPFS.get()])
+        shown = both(SANDBOX_HOME_VISIBLE.get())
+        overlaid = both([*SANDBOX_HIDDEN.get(), *SANDBOX_POST_RO_TMPFS.get()])
+    except (OSError, RuntimeError):
+        return False
+
+    def under(path: Path, dirs: set[Path]) -> bool:
+        return any(path.is_relative_to(d) for d in dirs)
+
+    return all(not under(f, overlaid) and (not under(f, covered) or under(f, shown)) for f in forms)
+
+
+def _pipx_recorded_paths(venvs: Path) -> tuple[list[Path], bool]:
+    """Each app's record, and the local paths it may name: its sources, the interpreter it was
+    made with, the locations its recorded pip arguments name (relative ones in its venv, where
+    pipx resolves them), generously (ownership.named_paths()). The records are each app's
+    ``<venvs>/<app>/pipx_metadata.json`` and each recovery record ``<venvs>/.<app>.txn`` an
+    interrupted pipx 1.19.3 or later left, which pipx reads in its place when it is a regular file,
+    and those of the venvs an interrupted reinstall left backed up in pipx's trash (``.trash`` or
+    ``trash`` beside the venvs directory), which pipx restores, each such backup included, since
+    pipx checks its owner before restoring it, with its Python and site-packages, which pipx
+    then uses. pipx 1.19.3 and later check the owners of those it
+    replays. With whether that is all of them:
+    not when the venvs directory cannot be listed, or a record exists but cannot be read (nested
+    too deeply included) or what it names cannot be parsed; the other records' paths stand."""
+    from packagealert.sandbox import ownership
+
+    complete = True
+    records = [(env / "pipx_metadata.json", env) for env in _named_or_every_env(venvs, None)]
+    try:
+        recovery = sorted(e for e in venvs.iterdir() if e.name.startswith(".") and e.name.endswith(".txn"))
+    except FileNotFoundError:
+        recovery = []
+    except OSError:
+        recovery, complete = [], False
+    records += [(r, venvs / r.name[1:].removesuffix(".txn")) for r in recovery]
+    out: list[Path] = []
+    for trash in (venvs.parent / ".trash", venvs.parent / "trash"):
+        try:
+            backups = _pipx_pending_backups(trash)
+        except OSError:
+            complete = False
+            continue
+        for app, backup in backups:
+            try:  # pipx runs the restored venv: its Python and site-packages, as for an app's
+                env_paths = [backup / "bin" / "python", *_site_packages_dirs(backup)]
+            except OSError:
+                env_paths, complete = [], False
+            out += [p for p in [backup, *env_paths] if p not in out]
+            records.append((backup / "pipx_metadata.json", venvs / app))
+    for record, env in records:
+        try:
+            if not os.path.lexists(record) or (record.suffix == ".txn" and (record.is_symlink() or not record.is_file())):
+                continue
+            data = json.loads(safe_read.read_text(record, follow_symlinks=False) or "null")
+            named = ownership.named_paths(_json_strings(data), env)
+        except (OSError, ValueError, RecursionError):
+            complete = False
+            if record not in out:
+                out.append(record)  # pipx checks its owner before reading it
+            continue
+        out += [p for p in [record, *named] if p not in out]
+    return out, complete
+
+
+def _pipx_pending_backups(trash: Path) -> list[tuple[str, Path]]:
+    """Each venv an interrupted reinstall left backed up in pipx's trash *trash* that pipx 1.19.3
+    and later restore (commands/transaction.py _pending_reinstall_backups()), with the app it is
+    restored to: a directory, not a link, named ``<app>-<random>-pipx-recovery`` without a
+    ``<app>-<random>.pipx-complete`` beside it, or ``<app>-<random>-pipx-backup`` with a
+    ``<app>-<random>.pipx-backup`` or ``.pipx-publish`` beside it. None from a trash that is a
+    link or no directory. OSError when it cannot be listed."""
+    if trash.is_symlink() or not trash.is_dir():
+        return []
+    out: list[tuple[str, Path]] = []
+    for entry in sorted(trash.iterdir()):
+        name = entry.name
+        if entry.is_symlink() or not entry.is_dir():
+            continue
+        if name.endswith("-pipx-recovery"):
+            stem = name.removesuffix("-pipx-recovery")
+            if (trash / f"{stem}.pipx-complete").is_file():
+                continue
+        elif name.endswith("-pipx-backup"):
+            stem = name.removesuffix("-pipx-backup")
+            if not any((trash / f"{stem}.pipx-{kind}").is_file() for kind in ("backup", "publish")):
+                continue
+        else:
+            continue
+        if (app := stem.rpartition("-")[0]) not in ("", ".", ".."):
+            out.append((app, entry))
+    return out
+
+
+def _json_strings(value: object) -> Iterator[str]:
+    """Every string in the JSON value *value*, keys included."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            yield str(key)
+            yield from _json_strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _json_strings(item)
+
+
+# The names a Python interpreter goes by: python, python3, python3.12, python3.13t, pypy3.10.
+_PYTHON_INTERPRETER = re.compile(r"(?:python|pypy)(?:\d+(?:\.\d+)?t?)?\Z")
+
+
+def _shebang_interpreters(exe: object) -> list[Path] | None:
+    """The absolute Python interpreters the ``#!`` line of the executable *exe* may name: of *exe*
+    when a path (a relative one in the working directory, where pa run starts it), else of each executable of that name on the PATH (_on_path()), since the
+    sandbox may hide the one the host would run; through ``env``, each Python of that name on
+    the PATH. None when there is none, or one cannot be read or names something not named as a
+    Python, as for a wrapper whose own interpreter is a shell (``#!/bin/bash`` then ``exec
+    /srv/py/bin/python -m pipx``), since what it runs is not known. A package-alert shim's is
+    that of the original it replaced (its ``.__pa_real`` sibling), which is what pa run starts."""
+    if not isinstance(exe, str) or not exe:
+        return None
+    out: list[Path] = []
+    for candidate in [os.path.abspath(exe)] if "/" in exe else [str(p) for p in _on_path(exe)]:
+        found = _shebang_paths(candidate)
+        if not found or not all(_PYTHON_INTERPRETER.match(f.name) for f in found):
+            return None
+        out += [f for f in found if f not in out]
+    return out or None
+
+
+def _shebang_paths(found: str) -> list[Path]:
+    """The absolute interpreters the ``#!`` line of the executable at *found* names
+    (_shebang_interpreters()): through ``env`` each of that name on the PATH, and through the
+    ``sh`` launcher pip and uv write for a long interpreter path. Empty when it names none."""
+    try:
+        resolved = Path(found).resolve()
+    except (OSError, RuntimeError):
+        resolved = Path(found)
+    if os.path.lexists(real := resolved.with_name(f"{resolved.name}.__pa_real")):
+        found = str(real)
+    try:
+        with safe_read.open_regular(found) as fh:
+            line, following = fh.readline(4096), fh.readline(4096)
+    except OSError:
+        return []
+    if not line.startswith(b"#!"):
+        return []
+    words = line[2:].decode("utf-8", "replace").split()
+    if not words or not words[0].startswith("/"):
+        return []
+    if Path(words[0]).name == "env" and len(words) > 1:
+        return _on_path(words[1])
+    if Path(words[0]).name == "sh":
+        # The launcher pip and uv write for an interpreter path too long for a #! line, whose
+        # next line is: '''exec' "/path/to/python" "$0" "$@"
+        # (the path quoted when it holds a space).
+        match = re.match(rb"'''exec' (?:\"([^\"]+)\"|'([^']+)'|([^\s\"']+))", following)
+        named = next((g for g in match.groups() if g), b"") if match else b""
+        return [Path(named.decode("utf-8", "replace"))] if named.startswith(b"/") else []
+    return [Path(words[0])]
 
 
 def _safe_tool_name(name: str) -> bool:
@@ -2070,9 +2517,13 @@ class PythonLanguage:
                 writable_tool_home=result.writable_tool_home,
                 rebuilds_recorded_envs=result.rebuilds_recorded_envs,
                 pipx_venvs=result.pipx_venvs,
+                pipx_pythons=result.pipx_pythons,
+                pipx_fetch_python=result.pipx_fetch_python,
                 writes_only_named_envs=result.writes_only_named_envs,
                 pipx_writes=result.pipx_writes,
                 pipx_prune_manifest=result.pipx_prune_manifest,
+                pipx_spec_file=result.pipx_spec_file,
+                pipx_creates_envs=result.pipx_creates_envs,
             )
         return None
 
@@ -3043,6 +3494,19 @@ class PythonLanguage:
                                 targets.warnings.append(f"⚠ {problem}; it is not made writable or scanned.")
                                 targets.unscanned.append(tool_venv)
                                 continue
+                            if only_named:
+                                # pipx's lock for the app beside its venv (runpip opens it read-write
+                                # before pip starts), and from pipx 1.19.3 a record of the app's
+                                # metadata kept beside it while pip runs, written through a temporary
+                                # file there. Taken whether or not the venv is there now: a reinstall
+                                # holding the lock may have moved it into the trash, and pa finds it
+                                # again once it holds the lock itself.
+                                from packagealert.languages.python_fix import pipx_app
+
+                                targets.write_files.append(pipx_app.lock_file(tool_name, matched_venvs_dir))
+                                if matched_venvs_dir not in targets.transient_dirs:
+                                    targets.transient_dirs.append(matched_venvs_dir)
+                                targets.transient_keep.append(pipx_app.metadata_record(tool_name, matched_venvs_dir))
                             existing = tool_venv.is_dir()
                             rebuilds = getattr(parsed, "writable_tool_home", None) is not None
                             if rebuilds and existing:
@@ -3061,12 +3525,11 @@ class PythonLanguage:
                                 targets.unscanned.append(tool_venv)
                                 continue
                             if only_named and tool_venv.is_dir():
-                                # The venv alone, and pipx's lock for it beside it (runpip opens it
-                                # read-write before pip starts); the root stays read-only.
-                                from packagealert.languages.python_fix import pipx_app
-
+                                # The venv alone; the root stays read-only.
                                 targets.write_dirs.append(tool_venv)
-                                targets.write_files.append(pipx_app.lock_file(tool_name, matched_venvs_dir))
+                                # pipx 1.19.3 rewrites the app's metadata after pip installs (the
+                                # main package's recorded version, say); a rollback puts it back.
+                                targets.rollback_files.append(tool_venv / "pipx_metadata.json")
                             if site_pkgs and (problem := (_resolves_outside(site_pkgs, tool_venv)
                                                           or _resolves_outside(tool_venv / "bin", tool_venv))) is not None:
                                 log.warning("resolve_sandbox_targets: %s", problem)
@@ -3154,6 +3617,19 @@ class PythonLanguage:
 
         if pipx_writes:
             self._target_pipx_writes(pipx_writes, targets)
+        if getattr(parsed, "manager", None) == "pipx":
+            checked, complete = _pipx_owner_checked(parsed, cwd)
+            targets.owner_checked += checked
+            fallbacks, fallbacks_complete = _pipx_fallback_interpreters(parsed)
+            targets.owner_checked_fallbacks += fallbacks
+            complete &= fallbacks_complete
+            # What was found is checked whatever is missing: the sandbox refuses a command whose
+            # way to one leads through a directory it shows as the user's (_concealed_by_sandbox()).
+            recorded, recorded_complete = _pipx_recorded_paths(_pipx_venvs_dir())
+            targets.owner_checked += [p for p in recorded if p not in targets.owner_checked]
+            if not (recorded_complete and complete) or _pipx_exposed_by_others(parsed):
+                targets.owner_checks_incomplete = True
+            self._target_pipx_shared_lock(parsed, targets)
 
         for cache in [Path.home() / ".cache" / "pip", Path.home() / ".cache" / "uv"]:
             if cache.exists():
@@ -3216,7 +3692,8 @@ class PythonLanguage:
                 continue
             # pipx's lock around creating or upgrading them (shared_libs.py _maintenance_lock()),
             # in a directory that must exist before the lock file is bound (a fresh pipx home).
-            lock = d.with_name(f".{d.name}.lock")
+            from packagealert.languages.python_fix import pipx_app
+            lock = pipx_app.shared_lock_file(d)
             try:
                 lock.parent.mkdir(parents=True, exist_ok=True)
             except OSError as exc:
@@ -3225,6 +3702,25 @@ class PythonLanguage:
             # Not scanned from a target taken now: pipx rebuilds broken libraries on its own
             # Python, whose lib/pythonX.Y may differ, so post_run_scan_targets() names the
             # site-packages they have after the run, and everything in it is checked.
+
+    @staticmethod
+    def _target_pipx_shared_lock(parsed: Any, targets: SandboxTargets) -> None:
+        """Bind pipx's lock beside its shared libraries writable in place, unless it lies in
+        pipx's home and the command writes that whole: pipx 1.19.3 and later take it whenever they
+        use an app's venv, to refresh its link to the shared libraries
+        (``SharedLibs._maintenance_lock()``), and PIPX_SHARED_LIBS can put them elsewhere."""
+        from packagealert.languages.python_fix import pipx_app
+        from packagealert.parsers.process_args import _pipx_shared_libs
+
+        lock = pipx_app.shared_lock_file(_pipx_shared_libs())
+        if (home := getattr(parsed, "writable_tool_home", None)) is not None:
+            try:
+                if lock.parent.resolve().is_relative_to(Path(home).resolve()):
+                    return
+            except (OSError, RuntimeError):
+                pass
+        if lock not in targets.write_files and lock.parent.is_dir():
+            targets.write_files.append(lock)
 
     @staticmethod
     def _bind_pipx_home(home: Path, targets: SandboxTargets, writes: list[str] | None = None) -> None:
@@ -3457,10 +3953,11 @@ class PythonLanguage:
 
         Optional hook, read by SandboxRunner.run_captured(scratch=True) only."""
         from packagealert.languages.python_fix import pipx_app
+        from packagealert.parsers.process_args import _pipx_shared_libs
 
         if pipx_app.is_trial_command(argv) and pipx_app.trial_workdir(argv) != cwd.resolve():
             raise ValueError("the trial's files are not in its scratch copy")
-        return pipx_app.trial_lock_files(argv, _pipx_venvs_dir())
+        return pipx_app.trial_lock_files(argv, _pipx_venvs_dir(), _pipx_shared_libs())
 
     def fix_adapters(self) -> list:
         """`pa fix` adapters for Python package managers (uv only so far).

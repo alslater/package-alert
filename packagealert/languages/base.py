@@ -122,6 +122,33 @@ class SandboxTargets:
     # them stays read-only (pipx's lock beside the venvs it does not write). Each must be a plain
     # file of the user's with no other hard link, or the run is refused.
     write_files: list[Path] = field(default_factory=list)
+    # Single files in a writable directory that no snapshot covers and the command may rewrite (an
+    # app's pipx_metadata.json, which pipx runpip rewrites): each one's content and mode are saved
+    # before the run and put back on rollback (removed if it was absent).
+    rollback_files: list[Path] = field(default_factory=list)
+    # Paths the command refuses unless only root and the user can change each location on the way
+    # to them, links followed (pipx 1.19.3's ownership checks). The sandbox shows the host's root
+    # as the overflow uid, so when one leads through a location the host's root or another
+    # account owns, and nothing on the way to any of them could be changed by another account on
+    # the host, the command runs as the overflow uid (see SANDBOX.md).
+    owner_checked: list[Path] = field(default_factory=list)
+    # Paths the command checks the owners of only in some runs (pipx: the interpreters it falls
+    # back to when a package's requires-python rules out its own): the command never runs as the
+    # overflow uid when another account owns a location on the way to one, but none is on its
+    # own a reason to.
+    owner_checked_fallbacks: list[Path] = field(default_factory=list)
+    # Whether the command may check the owners of paths the plugin could not list (pipx: an app's
+    # record it cannot read, an interpreter it cannot find): the command then never runs as the
+    # overflow uid.
+    owner_checks_incomplete: bool = False
+    # Directories the command only creates and removes its own transient entries in (pipx
+    # 1.19.3's runpip keeps a recovery record, ``.<app>.txn``, beside the app's venv, written
+    # through a temporary file there): a private directory is bound writable in place of each,
+    # with every entry already there bound read-only over it, and after the run only what the
+    # command left of each record listed in transient_keep (the command's own record of an
+    # interrupted run) reaches the real directory. Anything else it made there fails the run.
+    transient_dirs: list[Path] = field(default_factory=list)
+    transient_keep: list[Path] = field(default_factory=list)
 
 
 @dataclass
@@ -287,6 +314,10 @@ class ProcessInstall:
     rebuilds_recorded_envs: bool = False
     # The pipx venvs the command names; see ParsedInstall.pipx_venvs.
     pipx_venvs: list[str] | None = field(default_factory=list)
+    # A pipx command's --python values; see ParsedInstall.pipx_pythons.
+    pipx_pythons: list[str] = field(default_factory=list)
+    # See ParsedInstall.pipx_fetch_python.
+    pipx_fetch_python: str | None = None
     # See ParsedInstall.writes_only_named_envs.
     writes_only_named_envs: bool = False
     # pipx directories the command writes that its other commands only read; see
@@ -294,6 +325,10 @@ class ProcessInstall:
     pipx_writes: list[str] = field(default_factory=list)
     # See ParsedInstall.pipx_prune_manifest.
     pipx_prune_manifest: str | None = None
+    # See ParsedInstall.pipx_spec_file.
+    pipx_spec_file: str | None = None
+    # See ParsedInstall.pipx_creates_envs.
+    pipx_creates_envs: bool = False
 
 
 @runtime_checkable
