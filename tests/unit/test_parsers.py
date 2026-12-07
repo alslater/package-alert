@@ -4418,6 +4418,439 @@ def test_pipx_install_lock_takes_a_plain_name_from_the_lock(monkeypatch, tmp_pat
     assert result.packages == []
 
 
+
+@pytest.mark.parametrize(("argv", "packages", "req_files"), [
+    (["pipx", "install", "black", "--pip-args", "evilpkg==1.0"], ["black", "evilpkg==1.0"], []),
+    (["pipx", "install", "black", "--pip-args=-r reqs.txt evilpkg"], ["black", "evilpkg"], ["reqs.txt"]),
+    (["pipx", "inject", "app", "dep", "--pip-ar", "evilpkg"], ["dep", "evilpkg"], []),
+    (["pipx", "upgrade", "black", "--pip-args", "evilpkg"], ["black", "evilpkg"], []),
+    (["pipx", "upgrade-all", "--pip-args", "evilpkg"], ["evilpkg"], []),
+    (["pipx", "install-all", "spec.json", "--pip-args", "evilpkg"], ["evilpkg"], []),
+    (["pipx", "upgrade-shared", "--pip-args", "-r /abs/reqs.txt"], ["pip"], ["/abs/reqs.txt"]),
+    # pipx drops single quotes wrapping the whole value; argparse keeps the last --pip-args.
+    (["pipx", "install", "black", "--pip-args", "'evilpkg other'"], ["black", "evilpkg", "other"], []),
+    (["pipx", "install", "black", "--pip-args", "first", "--pip-args", "second"], ["black", "second"], []),
+    # uv takes -p's value (a Python); pip has no -p, so it reads it as a package.
+    (["pipx", "install", "black", "--pip-args", "-p 3.12 evilpkg"], ["black", "3.12", "evilpkg"], []),
+    # `#` starts no comment for pipx: what follows it is still passed to pip.
+    (["pipx", "install", "black", "--pip-args", "#c evilpkg"], ["black", "#c", "evilpkg"], []),
+    # uv's --requirements (pip reads the word as its --requirements-from-script).
+    (["pipx", "install", "black", "--pip-args", "--requirements reqs.txt"], ["black"], ["reqs.txt"]),
+    # An option left without its value takes the spec, as pip reads `pip install -r black`.
+    (["pipx", "install", "black", "--pip-args=-r"], ["black"], ["black"]),
+    # A value pipx cannot split: pipx refuses the command.
+    (["pipx", "install", "black", "--pip-args", '"evilpkg'], ["black"], []),
+    # Index options name no package.
+    (["pipx", "install", "black", "--pip-args", "--index-url https://example.com/simple"], ["black"], []),
+    # The shared libraries' pip drops only the `--editable` token, so its value is a package there.
+    (["pipx", "upgrade-shared", "--pip-args", "--editable evilpkg==1.0"], ["pip", "evilpkg==1.0"], []),
+    (["pipx", "install", "black", "--pip-args", "--editable evilpkg==1.0"], ["black", "evilpkg==1.0"], []),
+    # Grouped short options, as pip and uv read them.
+    (["pipx", "install", "black", "--pip-args", "-qr reqs.txt"], ["black"], ["reqs.txt"]),
+    (["pipx", "install", "black", "--pip-args", "-qrreqs.txt evilpkg"], ["black", "evilpkg"], ["reqs.txt"]),
+])
+def test_pipx_pip_args_are_installed_too(monkeypatch, tmp_path, argv, packages, req_files):
+    """pipx runs `pip install <pip args> <spec>` (`uv pip install` under the uv backend), so what
+    --pip-args names is installed alongside the command's own packages (#151)."""
+    from packagealert.parsers.process_args import parse_pipx_args
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    result = parse_pipx_args(argv)
+    assert result is not None
+    # The files read in the working directory; pipx 1.18.4 also reads a relative one in the venv.
+    in_cwd = [rf for rf in result.req_files if not rf.startswith(str(tmp_path / "pipx"))]
+    assert (result.packages, in_cwd) == (packages, req_files)
+    # The venvs the command names are still pipx's own.
+    without = parse_pipx_args(argv, with_pip_args=False)
+    assert without is not None
+    assert result.pipx_venvs == without.pipx_venvs
+    assert "evilpkg" not in " ".join(without.packages)
+
+
+@pytest.mark.parametrize("pip_args", ["-r ~/reqs.txt", "--requirement=~/reqs.txt", "-qr ~/reqs.txt"])
+def test_pipx_pip_args_requirement_file_under_home(monkeypatch, tmp_path, pip_args):
+    """pipx 1.18.16 and later expand a leading ~ in a requirement path before pip sees it."""
+    from packagealert.parsers.process_args import parse_pipx_args
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    result = parse_pipx_args(["pipx", "install", "black", "--pip-args", pip_args])
+    assert result is not None
+    assert [str(tmp_path / "reqs.txt")] in result.req_file_readings
+
+
+
+def test_pipx_pip_args_requirement_readings_per_version_and_backend(monkeypatch, tmp_path):
+    """Each pipx version and backend reads requirement files on its own: pipx 1.18.16 and later
+    drop the `=` of `-r=FILE` (uv does too, pip keeps it), and pipx 1.18.4 runs pip in the app's
+    venv, so a relative path is read there. Each is a separate reading, so one's include chain
+    cannot hide a file another installs from."""
+    from packagealert.parsers.process_args import parse_pipx_args
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    venv = tmp_path / "pipx" / "venvs" / "black"
+    result = parse_pipx_args(["pipx", "upgrade", "black", "--pip-args", "-r=reqs.txt"])
+    assert result is not None
+    assert result.req_file_readings == [
+        ["=reqs.txt"], ["reqs.txt"], [str(venv / "=reqs.txt")], [str(venv / "reqs.txt")]]
+    # pipx 1.18.16 and later leave a value with a URL scheme relative, and pip opens it in the
+    # app's venv: -Ir=x:reqs.txt, normalised to -I -r x:reqs.txt, reads <venv>/x:reqs.txt.
+    result = parse_pipx_args(["pipx", "upgrade", "black", "--pip-args", "-Ir=x:reqs.txt"])
+    assert result is not None
+    assert [str(venv / "x:reqs.txt")] in result.req_file_readings
+    # The uv backend drops a -q token even as -r's value, so -r then takes the next argument.
+    result = parse_pipx_args(["pipx", "upgrade", "black", "--pip-args", "-r -q reqs.txt"])
+    assert result is not None
+    assert ["reqs.txt"] in result.req_file_readings and ["-q"] in result.req_file_readings
+    # pipx expands `~` only in a value it makes absolute: in `--edit -r ~/reqs.txt` the file is the
+    # editable's positional there, so the shared libraries' pip reads `~/reqs.txt` literally.
+    shared = tmp_path / "pipx" / "shared"
+    result = parse_pipx_args(["pipx", "upgrade-shared", "--pip-args", "--edit -r ~/reqs.txt"])
+    assert result is not None
+    assert [str(shared / "~" / "reqs.txt")] in result.req_file_readings
+    assert not any(str(tmp_path / "reqs.txt") in r for r in result.req_file_readings)
+    # Each file is placed where pip opens it: primary.txt, made absolute, in the working
+    # directory; secondary.txt, left relative, in the shared directory, in the same reading.
+    result = parse_pipx_args(["pipx", "upgrade-shared", "--pip-args", "-r primary.txt --editable -r secondary.txt"])
+    assert result is not None
+    assert ["primary.txt", str(shared / "secondary.txt")] in result.req_file_readings
+    assert not any(str(shared / "primary.txt") in r for r in result.req_file_readings)
+    # `--requirem` names two options in pipx's table, so pipx leaves it and its value as typed,
+    # and the shared libraries' pip (24.0 and 25.3 expand it) reads reqs.txt in its directory.
+    result = parse_pipx_args(["pipx", "upgrade-shared", "--pip-args", "--requirem reqs.txt"])
+    assert result is not None
+    assert [str(shared / "reqs.txt")] in result.req_file_readings
+    # `install --lock` drops every --editable from the normalised arguments, so -r=reqs.txt is
+    # pip's own option there and reads `=reqs.txt` in the app's venv; without --lock it is not.
+    venv = tmp_path / "pipx" / "venvs" / "black"
+    argv = ["pipx", "install", "--force", "black", "--lock", "pylock.toml", "--pip-args", "--edit -r=reqs.txt"]
+    result = parse_pipx_args(argv)
+    assert result is not None
+    assert [str(venv / "=reqs.txt")] in result.req_file_readings
+    # uv reads `-r=reqs.txt` as reqs.txt; the command's own lock file never reaches it.
+    assert str(venv / "reqs.txt") in result.uv_req_files
+    assert str(venv / "=reqs.txt") not in result.uv_req_files and "pylock.toml" not in result.uv_req_files
+    result = parse_pipx_args([a for a in argv if a not in ("--lock", "pylock.toml")])
+    assert result is not None
+    assert [str(venv / "=reqs.txt")] not in result.req_file_readings
+    # Only uv's readings are ones uv reads: pip as written reads `-r=reqs.txt` as `=reqs.txt`, uv
+    # and every normalised form as reqs.txt.
+    result = parse_pipx_args(["pipx", "install", "black", "--pip-args", "-r=reqs.txt"])
+    assert result is not None
+    assert "reqs.txt" in result.uv_req_files
+    assert not any(rf.endswith("=reqs.txt") for rf in result.uv_req_files)
+    assert any(rf.endswith("=reqs.txt") for rf in result.req_files)
+    # A path that happens to begin like the working directory's stand-in is still the absolute
+    # path it names.
+    named = "/package-alert-pipx-cwd/../srv/reqs.txt"
+    result = parse_pipx_args(["pipx", "install", "black", "--pip-args", f"-Ir={named}"])
+    assert result is not None
+    assert [named] in result.req_file_readings
+    assert not any(rf.startswith("../srv") for rf in result.req_files)
+    # pip has -I, uv does not: only pipx's own normalisation finds the file.
+    result = parse_pipx_args(["pipx", "install", "black", "--pip-args", "-Ir=reqs.txt"])
+    assert result is not None
+    assert ["reqs.txt"] in result.req_file_readings
+    # uv cannot read the group as written either, so only its normalised reading names the file.
+    assert result.uv_req_files == ["reqs.txt"]
+    # A command naming no venv reads a relative path in every venv.
+    for app in ("a", "b"):
+        (tmp_path / "pipx" / "venvs" / app).mkdir(parents=True)
+    result = parse_pipx_args(["pipx", "upgrade-all", "--pip-args", "-qr reqs.txt"])
+    assert result is not None
+    assert result.req_file_readings == [
+        ["reqs.txt"], *([str(tmp_path / "pipx" / "venvs" / app / "reqs.txt")] for app in ("a", "b"))]
+    # pipx runs one install per spec, so each spec's files are a reading of their own.
+    result = parse_pipx_args(["pipx", "upgrade", "a", "b", "--pip-args=-r"])
+    assert result is not None
+    assert ["a"] in result.req_file_readings and ["b"] in result.req_file_readings
+
+@pytest.mark.parametrize(("argv", "refused"), [
+    (["pipx", "upgrade-all", "--pip-args=-r"], True),
+    (["pipx", "install", "black", "--pip-args", "-r"], True),
+    (["pipx", "install", "black", "--pip-args", "-qr"], True),
+    # inject's requirement file is expanded into specs, each then the option's value.
+    (["pipx", "inject", "app", "-r", "deps.txt", "--pip-args=-r"], True),
+    # The shared libraries' pip drops --editable, leaving -r to take its appended arguments.
+    (["pipx", "upgrade-shared", "--pip-args", "-r --editable"], True),
+    # uv takes -p's value; an index option takes the spec too.
+    (["pipx", "install", "black", "--pip-args", "-p"], True),
+    (["pipx", "install", "black", "--pip-args", "--index-url"], True),
+    # pipx's own editable install: -e/--editable take the spec as pipx means them to.
+    (["pipx", "install", "black", "--pip-args", "--editable"], False),
+    (["pipx", "install", "black", "--pip-args", "-e"], False),
+    (["pipx", "install", "black", "--pip-args", "-r reqs.txt evilpkg"], False),
+    (["pipx", "install", "black"], False),
+    # The uv backend drops -q/-qq/--quiet tokens, an option's value included.
+    (["pipx", "upgrade", "black", "--pip-args", "-r -q"], True),
+    (["pipx", "upgrade", "black", "--pip-args", "-r -qq"], True),
+    (["pipx", "upgrade", "black", "--pip-args", "-r --quiet"], True),
+    # pipx 1.18.16 and later keep an attached value attached, and make a path option's value
+    # absolute, so neither is a quiet token the uv backend drops.
+    (["pipx", "install", "black", "--pip-args=-r-q"], False),
+    (["pipx", "install", "black", "--pip-args=-r-qq"], False),
+    (["pipx", "install", "black", "--pip-args=-r--quiet"], False),
+    (["pipx", "install", "black", "--pip-args=-r=-q"], False),
+    (["pipx", "install", "black", "--pip-args=-i-q"], False),
+])
+def test_pipx_dangling_pip_args_option_is_refused(monkeypatch, tmp_path, argv, refused):
+    """An option left without its value takes whatever pipx appends, which differs by command
+    and version, so what the command installs cannot be told from its arguments."""
+    from packagealert.parsers.process_args import parse_pipx_args
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    result = parse_pipx_args(argv)
+    assert result is not None
+    assert (result.refusal is not None) is refused
+
+@pytest.mark.parametrize(("pip_args", "refused"), [
+    ("-r file:///srv/reqs.txt", True),
+    ("--requirement=FILE://localhost/srv/reqs.txt", True),
+    ("-r https://user:hunter2@example.com/reqs.txt", True),
+    ("-rhttp://example.com/reqs.txt", True),
+    # uv's --directory does not hide a URL's scheme.
+    ("--directory /tmp/nested --requirements https://example.com/reqs.txt", True),
+    ("--directory ~/nested -r https://example.com/reqs.txt", True),
+    # urlsplit() rejects the authority: refused, not raised out of the parser.
+    ("-r https://user:hunter2@[invalid/reqs.txt", True),
+    # A value with another scheme is a bare path to pip.
+    ("-r x:reqs.txt", False),
+    # Only a requirements file: an index URL or a URL package is not one.
+    ("--index-url https://example.com/simple -r reqs.txt", False),
+    ("https://example.com/evilpkg-1.0.tar.gz", False),
+])
+def test_pipx_pip_args_requirement_file_url_is_refused(monkeypatch, tmp_path, pip_args, refused):
+    """pip fetches a requirements file named by a file:, http: or https: URL itself, which
+    pre-flight does not read, so the command is refused rather than run unchecked."""
+    from packagealert.parsers.process_args import parse_pipx_args
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    result = parse_pipx_args(["pipx", "upgrade-shared", "--pip-args", pip_args])
+    assert result is not None
+    assert (result.refusal is not None) is refused
+    assert "hunter2" not in (result.refusal or "")
+
+
+@pytest.mark.parametrize(("pip_args", "refused"), [
+    # pip installs a dependency group's or a script's declared dependencies.
+    ("--group dev", True),
+    ("--group=sub/pyproject.toml:dev", True),
+    ("--gr dev", True),
+    # pip 24.0 reads --g as --global-option, pip 25 and later as --group.
+    ("--g /abs/pyproject.toml:dev", True),
+    ("-r reqs.txt --g=dev", True),
+    ("--requirements-from-script deps.py", True),
+    ("--requirements-from-script=/abs/deps.py", True),
+    # uv reads these files as something other than requirements, and `-` as stdin.
+    ("-r pyproject.toml", True),
+    ("-r sub/setup.py", True),
+    ("-r setup.cfg", True),
+    ("-r environment.yml", True),
+    ("-r deps.py", True),
+    ("-r DEPS.PYW", True),
+    ("-r sub/pyproject.toml", True),
+    ("-r -", True),
+    # pip reads uv's --requirements as an abbreviation of --requirements-from-script.
+    ("--requirements reqs.txt", True),
+    # An option's value spelled like one is still the value.
+    ("-f --group evilpkg", False),
+    ("--index-url https://example.com/--group evilpkg", False),
+    # A requirements file by any other name is read as one.
+    ("-r pyproject.toml.txt", False),
+    ("-r reqs.txt", False),
+])
+def test_pipx_pip_args_unread_sources_are_refused(monkeypatch, tmp_path, pip_args, refused):
+    """A dependency group, a script, a project file uv reads as such, or stdin: pre-flight
+    cannot read what they install, so the command is refused rather than run unchecked."""
+    from packagealert.parsers.process_args import parse_pipx_args
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    result = parse_pipx_args(["pipx", "upgrade", "black", "--pip-args", pip_args])
+    assert result is not None
+    assert (result.refusal is not None) is refused
+
+
+@pytest.mark.parametrize(("pip_args", "refused"), [
+    # Only the shared libraries' pip runs, so what uv alone would read is not installed.
+    ("-r pyproject.toml", False),
+    ("-r deps.py", False),
+    ("-r -", False),
+    ("--requirements reqs.txt", True),
+    ("--group dev", True),
+    ("-r pylock.toml", True),
+])
+def test_pipx_upgrade_shared_pip_args_are_read_only_by_the_shared_pip(monkeypatch, tmp_path, pip_args, refused):
+    """upgrade-shared runs `pip install --upgrade <pip args> pip` in the shared libraries and
+    nothing else (pipx's commands/upgrade_shared.py): no app's install and no uv."""
+    from packagealert.parsers.process_args import parse_pipx_args
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    result = parse_pipx_args(["pipx", "upgrade-shared", "--pip-args", pip_args])
+    assert result is not None
+    assert (result.refusal is not None) is refused
+    assert result.uv_req_files == []
+
+
+@pytest.mark.parametrize("pip_args", [
+    "-r pylock.toml", "-r sub/pylock.dev.toml", "-r pylock.toml[dev]", "-r=pylock.toml",
+    "-rpylock.toml",
+])
+@pytest.mark.parametrize("command", [["upgrade-shared"], ["upgrade", "black"], ["install", "black"]])
+def test_pipx_pip_args_lock_named_requirements_file_is_refused(monkeypatch, tmp_path, pip_args, command):
+    """pip reads `-r pylock.toml` as requirements before 26.3 and as a PEP 751 lock file (with
+    any `[extras]` stripped) from 26.3, so which packages it installs depends on the version."""
+    from packagealert.parsers.process_args import parse_pipx_args
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    result = parse_pipx_args(["pipx", *command, "--pip-args", pip_args])
+    assert result is not None
+    assert result.refusal is not None
+    assert "lock file" in result.refusal
+
+
+@pytest.mark.parametrize("pip_args", ["-r pylock.toml.txt", "-r pylock.dev.extra.toml", "-r mypylock.toml"])
+def test_pipx_pip_args_file_merely_resembling_a_lock_is_not_refused(monkeypatch, tmp_path, pip_args):
+    from packagealert.parsers.process_args import parse_pipx_args
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    result = parse_pipx_args(["pipx", "upgrade-shared", "--pip-args", pip_args])
+    assert result is not None
+    assert result.refusal is None
+
+
+@pytest.mark.parametrize(("argv", "unread"), [
+    (["pip", "install", "--group", "dev"], ["--group"]),
+    (["pip", "install", "--requirements-from-script=deps.py"], ["--requirements-from-script"]),
+    (["pip", "install", "-f", "--group", "evilpkg"], []),
+    (["pip", "install", "--g", "dev"], ["--group"]),
+    (["pip", "install", "--g=dev"], ["--group"]),
+    (["pip", "install", "-f", "--g", "evilpkg"], []),
+    (["pip", "install", "--", "--group"], []),
+    (["uv", "pip", "install", "--group", "dev"], ["--group"]),
+    (["uv", "pip", "install", "--group=dev"], ["--group"]),
+    (["uv", "pip", "install", "-f", "--group", "evilpkg"], []),
+])
+def test_unread_sources_are_only_the_options(argv, unread):
+    from packagealert.parsers.process_args import parse_pip_args, parse_uv_args
+
+    result = (parse_pip_args if argv[0] == "pip" else parse_uv_args)(argv)
+    assert result is not None
+    assert result.unread_sources == unread
+
+
+def test_pipx_refusal_leaves_out_the_pip_args_value(monkeypatch, tmp_path):
+    """The refusal is printed and raised, so it must not repeat an index's credentials."""
+    from packagealert.parsers.process_args import parse_pipx_args
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    result = parse_pipx_args(
+        ["pipx", "install", "black", "--pip-args", "--index-url https://user:hunter2@example.com/simple -r"])
+    assert result is not None and result.refusal is not None
+    assert "hunter2" not in result.refusal
+
+
+@pytest.mark.parametrize(("pip_args", "refused"), [
+    # pipx 1.18.4 rewrites any -fX/-cX token, -r's value included, to -f<cwd>/X.
+    ("-r -freqs.txt", True),
+    ("-r -creqs.txt", True),
+    ("-r -f=reqs.txt", True),
+    ("--requirement --constraint=reqs.txt", True),
+    # The token after a bare -c is rewritten even when that -c is -r's value.
+    ("-r -c -r reqs.txt", True),
+    # ... which can leave the next one a package rather than an option's value.
+    ("-r -c -e evilpkg", True),
+    # Rewriting -c/-f values themselves changes no requirement file.
+    ("-c cons.txt -r reqs.txt", False),
+    ("-r reqs.txt -f wheels --constraint=cons.txt", False),
+    ("-r -fhttps://example.com/reqs.txt", False),
+])
+def test_pipx_legacy_path_rewriting_of_a_requirement_file_is_refused(monkeypatch, tmp_path, pip_args, refused):
+    """pipx 1.18.4 makes -c/-f values absolute token by token before an app's install, so a
+    requirement file spelled like one is opened under a name built from the working directory."""
+    from packagealert.parsers.process_args import parse_pipx_args
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    result = parse_pipx_args(["pipx", "install", "black", "--pip-args", pip_args])
+    assert result is not None
+    assert (result.refusal is not None) is refused
+
+
+@pytest.mark.parametrize(("args", "packages", "req_files"), [
+    (["-qr", "reqs.txt", "x"], ["x"], ["reqs.txt"]),
+    (["-qrreqs.txt"], [], ["reqs.txt"]),
+    (["-Uqegit+https://h/r#egg=a"], ["git+https://h/r#egg=a"], []),
+    # A value-taking option ends the group: -r takes "q".
+    (["-rq", "x"], ["x"], ["q"]),
+    # An option's value is never expanded as an abbreviation: a file named `--requirem`.
+    (["-qr", "--requirem", "black"], ["black"], ["--requirem"]),
+    (["-r", "--requirem"], [], ["--requirem"]),
+    # The value of an option is not split, nor a group holding an option the installer lacks.
+    (["-i", "-qr", "x"], ["x"], []),
+    (["--index-url", "-qr", "x"], ["x"], []),
+    (["-xr", "f"], ["f"], []),
+])
+@pytest.mark.parametrize("installer", ["pip", "uv"])
+def test_grouped_short_options(installer, args, packages, req_files):
+    """pip (optparse) and uv (clap) read `-qr reqs.txt` as `-q -r reqs.txt`."""
+    from packagealert.parsers.process_args import parse_pip_args, parse_uv_args
+
+    result = (parse_pip_args(["pip", "install", *args]) if installer == "pip"
+              else parse_uv_args(["uv", "pip", "install", *args]))
+    assert result is not None
+    assert (result.packages, result.req_files) == (packages, req_files)
+
+
+@pytest.mark.parametrize(("args", "gated"), [
+    (["--dry-run", "x"], False),
+    # An option's value, attached, grouped or separate, and a positional after `--`, are not
+    # the --dry-run option: these really install.
+    (["-f--dry-run", "x"], True),
+    (["-qr--dry-run"], True),
+    (["-f", "--dry-run", "x"], True),
+    (["x", "--", "--dry-run"], True),
+])
+@pytest.mark.parametrize("installer", ["pip", "uv"])
+def test_dry_run_is_only_the_option(installer, args, gated):
+    from packagealert.parsers.process_args import parse_pip_args, parse_uv_args
+
+    result = (parse_pip_args(["pip", "install", *args]) if installer == "pip"
+              else parse_uv_args(["uv", "pip", "install", *args]))
+    assert result is not None
+    assert result.should_gate is gated
+
+@pytest.mark.parametrize(("args", "system"), [
+    (["--system", "x"], True),
+    # A find-links value, attached, grouped or separate, is not the --system option.
+    (["-f--system", "-r", "pylock.toml"], False),
+    (["-qf--system", "x"], False),
+    (["-f", "--system", "x"], False),
+])
+def test_uv_system_target_is_only_the_option(monkeypatch, args, system):
+    from packagealert.parsers.process_args import parse_uv_args
+
+    monkeypatch.delenv("UV_SYSTEM_PYTHON", raising=False)
+    result = parse_uv_args(["uv", "pip", "install", *args])
+    assert result is not None
+    assert result.is_system_python_target is system
+
+def test_uv_drops_the_equals_before_an_attached_short_value():
+    from packagealert.parsers.process_args import parse_pip_args, parse_uv_args
+
+    uv = parse_uv_args(["uv", "pip", "install", "-qr=reqs.txt"])
+    pip = parse_pip_args(["pip", "install", "-qr=reqs.txt"])
+    assert uv is not None and pip is not None
+    assert (uv.req_files, pip.req_files) == (["reqs.txt"], ["=reqs.txt"])
+
 def test_pipx_upgrade_names_the_venv_each_pipx_would():
     """`pipx upgrade foo.tgz==1`: pipx 1.18.4 takes the name (venv foo-tgz), pipx 1.18.16 takes
     the whole argument for an archive's (venv foo-tgz==1: canonicalize_name collapses only
