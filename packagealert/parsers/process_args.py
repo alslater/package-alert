@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import posixpath
 import re
 import shlex
 import urllib.parse
@@ -333,7 +334,7 @@ _UV_TOOL_VALUE_FLAGS = frozenset({
 })
 
 # Flags that consume the next argument as their value for `pipx install/inject/etc`.
-# Audited against: pipx 1.19.2 (every pipx command the argparse oracle covers).
+# Audited against: pipx 1.19.3 (every pipx command the argparse oracle covers).
 _PIPX_VALUE_FLAGS = frozenset({
     "--python",
     "--suffix",
@@ -1586,7 +1587,7 @@ _PIPX_LONG_OPTIONS: dict[str, frozenset[str]] = {
         "--pip-args", "--python", "--quiet", "--skip-maintenance",
         "--system-site-packages", "--verbose",
     }),
-    # Read from pipx 1.19.2's own parser; manifest and interpreter: their sync and upgrade
+    # Read from pipx 1.19.3's own parser; manifest and interpreter: their sync and upgrade
     # commands (lock, list and prune take a subset of the same options).
     "repair": frozenset({
         "--backend", "--fetch-missing-python", "--fetch-python", "--global",
@@ -2025,7 +2026,7 @@ def _parse_pipx_runpip(argv: list[str]) -> ParsedInstall | None:
 
 def _split_pipx_pip_args(value: str) -> list[str] | None:
     """A `--pip-args` value split into arguments as pipx's _split_pip_args() splits it (the same
-    in pipx 1.18.4, 1.18.16 and 1.19.2): a pair of single quotes wrapping the whole value is
+    in pipx 1.18.4, 1.18.16, 1.19.2 and 1.19.3): a pair of single quotes wrapping the whole value is
     dropped, then POSIX shell words, with `#` an ordinary character. None when pipx refuses
     the value (an unclosed quote), and so runs nothing."""
     if len(value) > 1 and value[0] == "'" and value.find("'", 1) == len(value) - 1:
@@ -2045,38 +2046,141 @@ _PIPX_SHORT_FLAGS = frozenset({"-h", "-n", "-q", "-v", "-I", "-U", "-V"})
 _PIPX_SHORT_VALUE_OPTIONS = frozenset({"-b", "-c", "-e", "-f", "-i", "-p", "-r", "-t", "-C", "-P"})
 
 
-def _pipx_normalised_pip_args(tokens: list[str]) -> list[str]:
-    """*tokens* as pipx 1.18.16 and later hand them to pip or uv: each group of short options
-    split, a value attached without `=` kept attached (`-qrreqs.txt` is `-q -rreqs.txt`), and
-    one attached with `=` made a token of its own (`-Ir=reqs.txt` is `-I -r reqs.txt`). A long
-    option's unique abbreviation is expanded (`--edit` is `--editable`), but not where it is
-    one of uv's own names (`--index`, `--requirements`), which uv takes exactly. Uniqueness is
-    judged against every supported pip's options together, as pipx's single table does: a
-    prefix ambiguous there (`--requirem`) is kept as typed, with the value an older pip gives it
-    left as written."""
+def _pipx_normalised_pip_args(tokens: list[str], *, legacy: bool = False) -> list[str]:
+    """*tokens* as pipx 1.19.3 and later hand them to pip or uv (*legacy*: as pipx 1.18.16 to
+    1.19.2 do): each group of short options split, a value attached without `=` kept attached
+    (`-qrreqs.txt` is `-q -rreqs.txt`), and one attached with `=` made a token of its own
+    (`-Ir=reqs.txt` is `-I -r reqs.txt`). A long option's unique abbreviation is expanded
+    (`--edit` is `--editable`), but not where it is one of uv's own names (`--index`,
+    `--requirements`), which uv takes exactly. Uniqueness is judged against every supported
+    pip's options together, as pipx's single table does: a prefix ambiguous there (`--requirem`)
+    is kept as typed, with the value an older pip gives it left as written. A path option's
+    value is made absolute (_pipx_absolute_path_args()); pipx 1.19.3 and later also make a local
+    index location a file: URL, and pass the operands from a `--` on as written."""
+    head, tail = (tokens, []) if legacy else (tokens[:_pipx_operands_start(tokens)], tokens[_pipx_operands_start(tokens):])
+    long_values = _pipx_long_value_options(head)
+    split = _split_short_clusters(
+        head, _PIPX_SHORT_VALUE_OPTIONS | long_values, _PIPX_SHORT_FLAGS | _PIPX_SHORT_VALUE_OPTIONS, clap=True,
+        expand_long=_pipx_expand_long, keep_attached=True)
+    return _pipx_absolute_path_args(split, long_values, indexes=not legacy) + tail
+
+
+def _pipx_operands_start(tokens: list[str]) -> int:
+    """Where the operands of pipx 1.19.3 and later start in *tokens*: at the first `--` that is
+    not an option's value (package_specifier._parse_pip_args(respect_separator=True)), or at
+    the end."""
+    long_values = _pipx_long_value_options(tokens)
+    i = 0
+    while i < len(tokens):
+        token = tokens[i]
+        if token == "--":
+            return i
+        step = 1
+        if token.startswith("--"):
+            step = 2 if "=" not in token and _pipx_expand_long(token) in long_values else 1
+        elif token.startswith("-") and token != "-":
+            for j, letter in enumerate(token[1:], start=1):
+                if letter not in "hnqvIUV":
+                    step = 2 if letter in "bcefiprtCP" and j == len(token) - 1 else 1
+                    break
+        i += step
+    return len(tokens)
+
+
+def _pipx_long_option_candidates(name: str) -> list[str]:
+    """The pip long options *name* is a prefix of, in pipx's single table of every pip's."""
+    pip_longs = frozenset().union(*_PIP_INSTALL_LONG_OPTIONS_BY_VERSION)
+    return [o for o in pip_longs if o.startswith(name)] if name != "--" else []
+
+
+def _pipx_expand_long(token: str) -> str:
+    """*token* with its long option's unique abbreviation expanded as pipx expands it, uv's own
+    names kept exactly."""
+    name, separator, value = token.partition("=")
+    if name in _UV_PIP_INSTALL_LONG_OPTIONS or name in frozenset().union(*_PIP_INSTALL_LONG_OPTIONS_BY_VERSION):
+        return token
+    found = _pipx_long_option_candidates(name)
+    return f"{found[0]}{separator}{value}" if len(found) == 1 else token
+
+
+def _pipx_long_value_options(tokens: list[str]) -> frozenset[str]:
+    """The long options pipx reads as taking the next argument in *tokens*: pip's and uv's
+    value options, and a prefix left as typed when every option it may name takes a value."""
     pip_longs = frozenset().union(*_PIP_INSTALL_LONG_OPTIONS_BY_VERSION)
     pip_values = frozenset(f for f in _PIP_VALUE_FLAGS if f.startswith("--"))
-    long_values = pip_values | frozenset(f for f in _UV_PIP_INSTALL_VALUE_FLAGS if f.startswith("--"))
+    return pip_values | frozenset(f for f in _UV_PIP_INSTALL_VALUE_FLAGS if f.startswith("--")) | frozenset(
+        t for t in tokens if t.startswith("--") and "=" not in t and _pipx_expand_long(t) == t
+        and t not in pip_longs and (found := _pipx_long_option_candidates(t)) and set(found) <= pip_values)
 
-    def candidates(name: str) -> list[str]:
-        return [o for o in pip_longs if o.startswith(name)] if name != "--" else []
 
-    def expand(token: str) -> str:
-        name, separator, value = token.partition("=")
-        if name in _UV_PIP_INSTALL_LONG_OPTIONS or name in pip_longs:
-            return token
-        found = candidates(name)
-        return f"{found[0]}{separator}{value}" if len(found) == 1 else token
+def _pipx_arguments(tokens: list[str]) -> tuple[list[list[str]], list[str]]:
+    """Normalised *tokens* (_pipx_normalised_pip_args()) grouped as pipx 1.19.3 and later parse
+    them (package_specifier._parse_install_args()): each option with its value, each positional
+    on its own, and the operands from a `--` on, `--` included, apart."""
+    long_values = _pipx_long_value_options(tokens)
+    arguments: list[list[str]] = []
+    i = 0
+    while i < len(tokens):
+        token = tokens[i]
+        if token == "--":
+            return arguments, tokens[i:]
+        takes_next = (token.startswith("--") and "=" not in token and token in long_values) or (
+            token in _PIPX_SHORT_VALUE_OPTIONS)
+        arguments.append(tokens[i:i + 2] if takes_next else [token])
+        i += 2 if takes_next else 1
+    return arguments, []
 
-    # A prefix left as typed still takes the next argument when every option it may name does.
-    long_values |= frozenset(
-        t for t in tokens if t.startswith("--") and "=" not in t and expand(t) == t and t not in pip_longs
-        and (found := candidates(t)) and set(found) <= pip_values)
 
-    split = _split_short_clusters(
-        tokens, _PIPX_SHORT_VALUE_OPTIONS | long_values, _PIPX_SHORT_FLAGS | _PIPX_SHORT_VALUE_OPTIONS, clap=True,
-        expand_long=expand, keep_attached=True)
-    return _pipx_absolute_path_args(split, long_values)
+def _pipx_may_name(argument: list[str], options: frozenset[str]) -> bool:
+    """Whether a pipx argument names one of *options* (package_specifier._may_name()): by its
+    name, or as a prefix pipx left as typed which, given a value, may name one of them."""
+    token = argument[0]
+    name = token[:2] if token[:1] == "-" and token[1:2] != "-" else token.partition("=")[0]
+    has_value = len(argument) == 2 or "=" in token or (len(token) > 2 and token[1:2] != "-")
+    return name in options or (
+        has_value and name.startswith("--") and _pipx_expand_long(name) == name
+        and name not in frozenset().union(*_PIP_INSTALL_LONG_OPTIONS_BY_VERSION, _UV_PIP_INSTALL_LONG_OPTIONS)
+        and any(o.startswith(name) for o in options))
+
+
+_PIPX_EDITABLE_OPTIONS = frozenset({"--editable", "-e"})
+
+
+def _pipx_without_editables(tokens: list[str]) -> list[str]:
+    """Normalised *tokens* with every editable option and its value dropped, operands kept, as
+    pipx 1.19.3 and later pass them to the shared libraries' pip and to `install --lock`'s
+    install from the lock file (without_editable_pip_args())."""
+    arguments, operands = _pipx_arguments(tokens)
+    return [t for a in arguments if not _pipx_may_name(a, _PIPX_EDITABLE_OPTIONS) for t in a] + operands
+
+
+def _pipx_without_requirements(tokens: list[str]) -> list[str]:
+    """Normalised *tokens* as pipx 1.19.3 and later keep them for the shared libraries'
+    maintenance (without_requirements()): options only, up to a `--`, less those naming
+    requirements, editables or an install destination."""
+    dropped = frozenset({"-r", "--requirement", "--requirements", "--requirements-from-script", "--group",
+                         "-t", "--target", "--root", "--prefix", "--user"}) | _PIPX_EDITABLE_OPTIONS
+    arguments, _operands = _pipx_arguments(tokens)
+    return [t for a in arguments if a[0].startswith("-") and not _pipx_may_name(a, dropped) for t in a]
+
+
+def _pipx_without_implicit_editables(tokens: list[str]) -> list[str]:
+    """Normalised *tokens* as pipx 1.19.3 and later pass them to an app's install when its spec
+    is not a local path (parse_specifier_for_install()): each `--editable` given as a token of
+    its own is dropped with its value when that value is missing, or is option-like (`--x`, no
+    path separator, not a directory), so the next argument after it stands on its own."""
+    def implicit(argument: list[str]) -> bool:
+        if argument[0] != "--editable":
+            return False
+        if len(argument) == 1:
+            return True
+        value = argument[1]
+        m = re.fullmatch(r"(.*?)\[[^\]]*\]", value)
+        return value.startswith("--") and os.path.basename(value) == value and not os.path.isdir(
+            m.group(1) if m else value)
+
+    arguments, operands = _pipx_arguments(tokens)
+    return [t for a in arguments if not implicit(a) for t in a] + operands
 
 
 # What pipx 1.18.16 and later make absolute against the working directory is written under this
@@ -2086,17 +2190,60 @@ def _pipx_normalised_pip_args(tokens: list[str]) -> list[str]:
 _PIPX_CWD = "/\0package-alert-pipx-cwd"
 
 
-def _pipx_absolute_path_args(tokens: list[str], long_values: frozenset[str]) -> list[str]:
+def _pipx_cwd_relative(value: str) -> str:
+    """*value* with the working-directory stand-in (_PIPX_CWD) made relative again: a path
+    under it relative to the working directory, the stand-in alone `.` (pipx makes an empty
+    path the working directory itself). Any other value as it is."""
+    if value == _PIPX_CWD:
+        return "."
+    value = value.removeprefix(_PIPX_CWD + "/")
+    # A local index pipx made a file: URL under it (_pipx_file_uri()), wherever it sits in the
+    # value (`name=file://...` too): a relative file: URL.
+    return value.replace(f"file://{_PIPX_CWD}/", "file:").replace(f"file://{_PIPX_CWD}", "file:.")
+
+
+def _pipx_file_uri(path: str) -> str:
+    """*path*, absolute or under _PIPX_CWD, as the file: URL pipx 1.19.3 and later make of a local
+    index (`Path.as_uri()`, percent-encoding all but `/` in the UTF-8 path). The part under
+    _PIPX_CWD is normalised as a relative path, so a leading `..` stays rather than climbing
+    out of the stand-in."""
+    if path == _PIPX_CWD or path.startswith(_PIPX_CWD + "/"):
+        rest = posixpath.normpath(path[len(_PIPX_CWD) + 1:] or ".")
+        return f"file://{_PIPX_CWD}" + ("" if rest == "." else "/" + urllib.parse.quote_from_bytes(os.fsencode(rest), safe="/"))
+    return "file://" + urllib.parse.quote_from_bytes(os.fsencode(os.path.normpath(path)), safe="/")
+
+
+def _pipx_absolute_path_args(tokens: list[str], long_values: frozenset[str], *, indexes: bool = False) -> list[str]:
     """*tokens* (already split as pipx splits them) with each path option's value made absolute
     as pipx 1.18.16 and later make it (`absolute_path_pip_args()`): against the working
     directory (under _PIPX_CWD), after expanding a leading `~`, unless it is `-` or has a URL
-    scheme. Every other value, and every positional, stays as written."""
+    scheme. *indexes*: each local index location made a file: URL too, as pipx 1.19.3 and later
+    make it (_absolute_index()). Every other value, and every positional, stays as written."""
 
     def absolute(value: str) -> str:
         if value == "-" or _url_scheme(value) != "":
             return value
         expanded = os.path.expanduser(value)
-        return expanded if os.path.isabs(expanded) else f"{_PIPX_CWD}/{value}"
+        return expanded if os.path.isabs(expanded) else f"{_PIPX_CWD}/{value}" if value else _PIPX_CWD
+
+    def index(value: str, *, named: bool) -> str:
+        name, separator, location = value.partition("=")
+        prefix = f"{name}=" if named and separator and _PIPX_INDEX_NAME.fullmatch(name) else ""
+        if not prefix:
+            location = value
+        if not location or (named and not prefix and location not in (".", "..") and _PIPX_INDEX_NAME.fullmatch(location)):
+            return value
+        path = absolute(location)
+        return prefix + _pipx_file_uri(path) if path.startswith("/") else value
+
+    def converted(name: str, value: str) -> str:
+        if name in _PIPX_PATH_OPTIONS:
+            return absolute(value)
+        if indexes and name == "--index":
+            return " ".join(index(location, named=True) for location in value.split())
+        if indexes and name in _PIPX_INDEX_OPTIONS:
+            return index(value, named=name == "--default-index")
+        return value
 
     out: list[str] = []
     i = 0
@@ -2106,24 +2253,29 @@ def _pipx_absolute_path_args(tokens: list[str], long_values: frozenset[str]) -> 
         if token.startswith("--"):
             name, separator, value = token.partition("=")
             if separator:
-                out.append(f"{name}={absolute(value)}" if name in _PIPX_PATH_OPTIONS else token)
+                out.append(f"{name}={converted(name, value)}")
             elif name in long_values and i < len(tokens):
-                out += [token, absolute(tokens[i]) if name in _PIPX_PATH_OPTIONS else tokens[i]]
+                out += [token, converted(name, tokens[i])]
                 i += 1
             else:
                 out.append(token)
         elif token[:2] in _PIPX_SHORT_VALUE_OPTIONS:
-            path = token[:2] in _PIPX_PATH_OPTIONS
             if len(token) > 2:
-                out.append(token[:2] + (absolute(token[2:]) if path else token[2:]))
+                out.append(token[:2] + converted(token[:2], token[2:]))
             elif i < len(tokens):
-                out += [token, absolute(tokens[i]) if path else tokens[i]]
+                out += [token, converted(token, tokens[i])]
                 i += 1
             else:
                 out.append(token)
         else:
             out.append(token)
     return out
+
+
+# The index options whose local location pipx 1.19.3 and later make a file: URL, and the names
+# a named index option may give instead of a location.
+_PIPX_INDEX_OPTIONS = frozenset({"--index", "--default-index", "--index-url", "--pypi-url", "--extra-index-url", "-i"})
+_PIPX_INDEX_NAME = re.compile(r"[A-Za-z0-9._-]+")
 
 
 # The options whose value pipx 1.18.16 and later make an absolute path (package_specifier's
@@ -2203,7 +2355,8 @@ def _with_pipx_pip_args(result: ParsedInstall, args: list[str]) -> ParsedInstall
     uv read them, since either backend may run, ahead of each spec the command names, so an
     option left without its value takes that spec as pip does. The uv backend first drops each
     `-q`/`-qq`/`--quiet` token, an option's value included. An app's install drops the
-    first `--editable` when its spec is not a local path, so both forms are read.
+    first `--editable` when its spec is not a local path (up to pipx 1.19.2), or each implicit
+    editable with its value (1.19.3 and later), so every form is read.
 
     Which requirement files that installs from depends on pipx's version and backend, so each
     is a reading of its own, pip's and uv's apart and each spec's apart, since pipx runs one
@@ -2213,8 +2366,12 @@ def _with_pipx_pip_args(result: ParsedInstall, args: list[str]) -> ParsedInstall
       make a path option's value absolute against the working directory, expanding a leading
       `~`, except `-` and a value with a URL scheme. Whatever stays relative (those, and a
       positional the shared libraries' dropped `--editable` leaves to an option) pip opens in
-      the directory it runs in: the app's venv, the shared libraries for their own pip, or
-      uv's --directory, which pipx makes absolute too;
+      the directory it runs in: the app's venv (pipx's home from 1.19.3), the shared
+      libraries for their own pip, or uv's --directory, which pipx makes absolute too.
+      pipx 1.19.3 and later stop normalising at the first `--`, make a local index location
+      a file: URL, and give the shared libraries' pip the arguments less every editable and
+      requirements option with its value (less only the editables under upgrade-shared);
+      `install --lock` drops every editable option with its value;
     - pipx 1.18.4 passes them as written and runs pip inside the app's venv, so a relative path
       is read there (or in uv's --directory, under the uv backend), for each venv the command
       names (every venv when it names none); its shared libraries' pip runs in the working
@@ -2288,18 +2445,30 @@ def _with_pipx_pip_args(result: ParsedInstall, args: list[str]) -> ParsedInstall
     # (pipx's commands/upgrade_shared.py).
     main_written = [] if args[:1] == ["upgrade-shared"] else [
         list(t) for t in dict.fromkeys((tuple(tokens), tuple(without_first_editable(tokens))))]
-    main_normalised = [_pipx_normalised_pip_args(t) for t in main_written]
+    normalised_tokens = _pipx_normalised_pip_args(tokens)
+    # pipx 1.19.3 and later drop each implicit editable, value and all, when the spec is not a
+    # local path, and keep the arguments whole when it is.
+    main_legacy = [_pipx_normalised_pip_args(t, legacy=True) for t in main_written]
+    main_current = [normalised_tokens, _pipx_without_implicit_editables(normalised_tokens)] if main_written else []
+    main_normalised = [list(t) for t in dict.fromkeys(tuple(t) for t in main_legacy + main_current)]
     # pipx's shared libraries' pip (`pip install --upgrade <pip args> pip`, run on every command
-    # taking --pip-args) drops every `--editable` token, so a value it took is a package there.
+    # taking --pip-args) drops every `--editable` token up to pipx 1.19.2, so a value it took is
+    # a package there. pipx 1.19.3 and later drop each editable option with its value, and for
+    # every command but upgrade-shared keep only options that name no requirement.
     shared_written = [t for t in tokens if t != "--editable"]
-    shared_normalised = [t for t in _pipx_normalised_pip_args(tokens) if t != "--editable"]
-    # `install --lock F` installs from the lock file with every `--editable` token dropped from
-    # the app's normalised arguments (venv.py _install_locked_package()), in the app's venv.
+    shared_normalised = [t for t in _pipx_normalised_pip_args(tokens, legacy=True) if t != "--editable"]
+    shared_current = _pipx_without_editables(
+        normalised_tokens if args[:1] == ["upgrade-shared"] else _pipx_without_requirements(normalised_tokens))
+    # `install --lock F` installs from the lock file with the app's normalised arguments, less
+    # every `--editable` token up to pipx 1.19.2 (venv.py _install_locked_package()), and less
+    # every editable option with its value from 1.19.3.
     locked = args[:1] == ["install"] and bool(_value_flag_args(args[1:], frozenset({"--lock"})))
-    lock_normalised = [[t for t in m if t != "--editable"] for m in main_normalised] if locked else []
+    lock_normalised = [list(t) for t in dict.fromkeys(
+        [*(tuple(t for t in m if t != "--editable") for m in main_legacy),
+         *(tuple(_pipx_without_editables(m)) for m in main_current)])] if locked else []
     forms = [*((t, True, False) for t in main_written), *((t, True, True) for t in main_normalised),
              *((t, True, True) for t in lock_normalised),
-             (shared_written, False, False), (shared_normalised, False, True)]
+             (shared_written, False, False), (shared_normalised, False, True), (shared_current, False, True)]
     # An option left without its value takes whatever pipx appends: the spec (an app's recorded
     # one, or an entry of inject's requirement file), or the shared libraries' own arguments,
     # which differ by version. What that installs cannot be told, so the command is refused.
@@ -2323,7 +2492,7 @@ def _with_pipx_pip_args(result: ParsedInstall, args: list[str]) -> ParsedInstall
     packages = list(result.packages)
     for pip_args, uv, normalised in forms:
         packages += read(pip_args, specs, uv=uv, normalised=normalised)[0]
-    result.packages = list(dict.fromkeys(p.removeprefix(_PIPX_CWD + "/") for p in packages))
+    result.packages = list(dict.fromkeys(_pipx_cwd_relative(p) for p in packages))
 
     def under(directory: Path, files: list[str]) -> list[str]:
         return [rf if os.path.isabs(rf) else str(directory / rf) for rf in files]
@@ -2332,12 +2501,13 @@ def _with_pipx_pip_args(result: ParsedInstall, args: list[str]) -> ParsedInstall
         """A normalised reading's files where pip opens them: one pipx made absolute relative to
         the working directory, one it left relative in the directory pip runs in (*run_dir*;
         the working directory when that is unknown)."""
-        return [rf.removeprefix(_PIPX_CWD + "/") if rf.startswith(_PIPX_CWD + "/")
+        return [_pipx_cwd_relative(rf) if rf == _PIPX_CWD or rf.startswith(_PIPX_CWD + "/")
                 else rf if os.path.isabs(rf) or run_dir is None else str(run_dir / rf) for rf in files]
 
     normalised_reads = [read(t, specs, normalised=True) for t in main_normalised + lock_normalised]
     normalised = [files for r in normalised_reads for files in r[1]]
-    shared_norm = read(shared_normalised, [[]], uv=False, normalised=True)[1]
+    shared_norm = [*read(shared_normalised, [[]], uv=False, normalised=True)[1],
+                   *read(shared_current, [[]], uv=False, normalised=True)[1]]
     written_reads = [read(t, specs, uv_directory=True) for t in main_written]
     written = [files for r in written_reads for files in r[1]]
     shared = read(shared_written, [[]], uv=False)[1]
@@ -2363,7 +2533,10 @@ def _with_pipx_pip_args(result: ParsedInstall, args: list[str]) -> ParsedInstall
     # The command's own requirement files (inject's -r, install's --lock) are a reading of their
     # own: pipx reads them itself, never as an include of what --pip-args names, and the shared
     # libraries' pip never sees them, so their index options cannot vouch for those files.
-    run_dirs: list[Path | None] = [venvs_dir / venv for venv in venvs] or [None]
+    # pip runs an app's install in its venv up to pipx 1.19.2 and in pipx's home from 1.19.3.
+    # (uv runs in the working directory when an index is named from 1.19.3, where the readings
+    # as written already place a relative file.)
+    run_dirs: list[Path | None] = [*([venvs_dir / venv for venv in venvs] or [None]), _pipx_home()]
     pip_args_readings = [
         *(files for files in written + shared),
         *(under(venvs_dir / venv, files) for venv in venvs for files in written),

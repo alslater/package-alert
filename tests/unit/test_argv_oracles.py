@@ -16,6 +16,7 @@ import os
 from pathlib import Path
 
 import pytest
+from packaging.version import Version
 
 from packagealert.parsers.process_args import parse_pip_args
 
@@ -108,7 +109,8 @@ def test_argparse_tool_parser_matches_the_tool_itself(tool, monkeypatch):
                 mismatches.append(f"{tool} {' '.join(argv)}\n    {tool}: {expected_runpip}\n    ours: {ours}")
             continue
         expected: dict[str, object] = {
-            k: v for k, v in truth.items() if k not in ("cmd", "pip_args", "pip_args_normalised")}
+            k: v for k, v in truth.items()
+            if k not in ("cmd", "pip_args", "pip_args_normalised", "pip_args_app", "pip_args_shared", "pip_args_lock")}
         if tool == "pipx" and truth["cmd"] != "inject":
             expected["target"] = None
         if tool == "pipx" and truth.get("pip_args"):
@@ -118,6 +120,8 @@ def test_argparse_tool_parser_matches_the_tool_itself(tool, monkeypatch):
             # absolute against the working directory (/CWD here, relative in ours). pipx 1.18.4
             # also reads a relative requirement file in the app's venv, which ours adds on top.
             from packagealert.parsers.process_args import (
+                _PIPX_CWD,
+                _pipx_cwd_relative,
                 _pipx_home,
                 _pipx_shared_libs,
                 parse_pip_args,
@@ -129,7 +133,13 @@ def test_argparse_tool_parser_matches_the_tool_itself(tool, monkeypatch):
             # The uv backend drops each -q/-qq/--quiet token. As written, uv reads a relative file
             # in its --directory.
             packages, req_files = list(truth["packages"]), list(truth["req_files"])
-            written, normalised = truth["pip_args"], truth.get("pip_args_normalised") or []
+            written = truth["pip_args"]
+            # pipx 1.18.16 to 1.19.2 normalise alike (pipx_normalised.json); 1.19.3 and later
+            # differ, and are read from their own recorded forms below.
+            legacy = [n for version, n in _pipx_normalisations(written).items()
+                      if Version(version) < Version("1.19.3") and n is not None]
+            normalised = legacy[0] if legacy else truth.get("pip_args_normalised") or []
+            assert all(n == normalised for n in legacy), (written, legacy)
 
             def without_first_editable(tokens: list[str]) -> list[str]:
                 i = tokens.index("--editable") if "--editable" in tokens else len(tokens)
@@ -142,8 +152,16 @@ def test_argparse_tool_parser_matches_the_tool_itself(tool, monkeypatch):
                 (normalised, specs_named, True, False),
                 (without_first_editable(written), specs_named, True, True),
                 (without_first_editable(normalised), specs_named, True, False)]
+            # pipx 1.19.3 and later: what pipx's own functions pass to each install (the app's per
+            # spec, a stand-in spec read as none, `install --lock`'s from the lock file, and the
+            # shared libraries' pip), recorded by the generator.
+            recorded = [
+                (args, [[spec]] if spec else [[]], True, False)
+                for key in ("pip_args_app", "pip_args_lock") for spec, args in truth.get(key) or [] if args is not None]
+            if truth.get("pip_args_shared") is not None:
+                recorded.append((truth["pip_args_shared"], [[]], False, False))
             for pip_args, specs, uv, as_written in (
-                    *app_forms,
+                    *app_forms, *recorded,
                     ([t for t in written if t != "--editable"], [[]], False, True),
                     ([t for t in normalised if t != "--editable"], [[]], False, False)):
                 uv_args = [t for t in pip_args if t not in ("-q", "-qq", "--quiet")]
@@ -152,7 +170,9 @@ def test_argparse_tool_parser_matches_the_tool_itself(tool, monkeypatch):
                     uv_reading = parse_uv_args(["uv", "pip", "install", *uv_args, *spec]) if uv else None
                     for reading in (pip, uv_reading):
                         if reading is not None:
-                            packages += [p.removeprefix("/CWD/") for p in reading.packages]
+                            # pipx's working directory, as ours writes it relative to it (a local
+                            # index's file: URL too).
+                            packages += [_pipx_cwd_relative(p.replace("/CWD", _PIPX_CWD)) for p in reading.packages]
                             directory = reading.working_dir if reading is uv_reading and as_written else None
                             # Normalised, a file left relative is read where pip runs (ignored below).
                             req_files += [os.path.join(directory, rf) if directory else rf.removeprefix("/CWD/")
@@ -162,7 +182,8 @@ def test_argparse_tool_parser_matches_the_tool_itself(tool, monkeypatch):
             ours = _ours_argparse(tool, argv)
             # pipx runs pip in an app's venv, or the shared libraries' pip in their own; the
             # truth's paths are relative to the working directory, so those readings are ignored.
-            run_dirs = (str(_pipx_home() / "venvs") + "/", str(_pipx_shared_libs()) + "/")
+            # pipx 1.19.3 and later run an app's pip in pipx's home.
+            run_dirs = (str(_pipx_home()) + "/", str(_pipx_shared_libs()) + "/")
             if ours is not None and isinstance(ours["req_files"], list):
                 ours["req_files"] = sorted(rf for rf in ours["req_files"] if not rf.startswith(run_dirs))
             expected["req_files"] = sorted(set(req_files))
@@ -177,22 +198,80 @@ def test_argparse_tool_parser_matches_the_tool_itself(tool, monkeypatch):
     )
 
 
+_PIPX_NORMALISED = json.loads((_FIXTURES / "pipx_normalised.json").read_text())
+
+
+def _pipx_normalisations(pip_args: list[str]) -> dict[str, list[str] | None]:
+    """Each recorded pipx version's normalisation of *pip_args* (pipx_normalised.json)."""
+    return {version: normalised for version, cases in _PIPX_NORMALISED.items()
+            for args, normalised in cases if args == pip_args}
+
+
 def test_pipx_normalised_pip_args_match_pipx(monkeypatch):
-    """Each --pip-args as pipx 1.18.16 and later hand it to pip (`absolute_path_pip_args()`,
-    recorded against /CWD with HOME=/HOME): groups split, abbreviations expanded where pipx's
-    table finds them unique, and only path options' values made absolute."""
+    """Each --pip-args as each recorded pipx from 1.18.16 hands it to pip
+    (`absolute_path_pip_args()`, recorded against /CWD with HOME=/HOME): groups split,
+    abbreviations expanded where pipx's table finds them unique, and only path options' values
+    made absolute; from 1.19.3, local index locations made file: URLs and the operands from a
+    `--` on passed as written."""
     from packagealert.parsers.process_args import _PIPX_CWD, _pipx_normalised_pip_args
+
+    monkeypatch.setenv("HOME", "/HOME")
+    mismatches = []
+    assert {"1.18.16", "1.19.2", json.loads((_FIXTURES / "pipx.json").read_text())["pipx"]} <= set(_PIPX_NORMALISED)
+    for version, cases in _PIPX_NORMALISED.items():
+        legacy = Version(version) < Version("1.19.3")
+        for pip_args, normalised in cases:
+            if normalised is None:
+                continue
+            ours = [t.replace(_PIPX_CWD, "/CWD") for t in _pipx_normalised_pip_args(pip_args, legacy=legacy)]
+            if ours != normalised:
+                mismatches.append(f"pipx {version} {pip_args}\n    pipx: {normalised}\n    ours: {ours}")
+    assert not mismatches, f"{len(mismatches)} normalisations differ from pipx:\n" + "\n".join(mismatches[:20])
+
+
+def test_pipx_install_forms_match_pipx(monkeypatch):
+    """What pipx 1.19.3 and later pass to each install, token for token against pipx's own
+    functions: an app's install with each implicit editable dropped unless its spec is a local
+    path (parse_specifier_for_install()), `install --lock`'s install from the lock file with
+    every editable option dropped (without_editable_pip_args()), and the shared libraries' pip
+    with only the options that name no requirement, or under upgrade-shared every argument,
+    less editables (without_requirements())."""
+    from packagealert.parsers.process_args import (
+        _PIPX_CWD,
+        _pipx_normalised_pip_args,
+        _pipx_without_editables,
+        _pipx_without_implicit_editables,
+        _pipx_without_requirements,
+    )
 
     monkeypatch.setenv("HOME", "/HOME")
     fixture = json.loads((_FIXTURES / "pipx.json").read_text())
     mismatches = []
-    for _argv, truth in fixture["cases"]:
-        if "pip_args_normalised" not in truth:
+    checked = 0
+
+    def check(what: str, ours: list[str], pipx: list[str] | None) -> None:
+        nonlocal checked
+        if pipx is None:
+            return
+        checked += 1
+        ours = [t.replace(_PIPX_CWD, "/CWD") for t in ours]
+        if ours != pipx:
+            mismatches.append(f"{what}\n    pipx: {pipx}\n    ours: {ours}")
+
+    for argv, truth in fixture["cases"]:
+        if "pip_args_shared" not in truth:
             continue
-        ours = [t.replace(_PIPX_CWD, "/CWD") for t in _pipx_normalised_pip_args(truth["pip_args"])]
-        if ours != truth["pip_args_normalised"]:
-            mismatches.append(f"{truth['pip_args']}\n    pipx: {truth['pip_args_normalised']}\n    ours: {ours}")
-    assert not mismatches, f"{len(mismatches)} normalisations differ from pipx {fixture['pipx']}:\n" + "\n".join(mismatches[:20])
+        normalised = _pipx_normalised_pip_args(truth["pip_args"])
+        apps = {}
+        for spec, args in truth.get("pip_args_app") or []:
+            apps[spec] = normalised if spec and spec.startswith("./") else _pipx_without_implicit_editables(normalised)
+            check(f"app {argv}", apps[spec], args)
+        for spec, args in truth.get("pip_args_lock") or []:
+            check(f"lock {argv}", _pipx_without_editables(apps[spec]), args)
+        shared = normalised if truth["cmd"] == "upgrade-shared" else _pipx_without_requirements(normalised)
+        check(f"shared {argv}", _pipx_without_editables(shared), truth["pip_args_shared"])
+    assert checked > 500
+    assert not mismatches, f"{len(mismatches)} install forms differ from pipx {fixture['pipx']}:\n" + "\n".join(mismatches[:20])
 
 
 _NPM = json.loads((_FIXTURES / "npm.json").read_text())
