@@ -1,3 +1,4 @@
+import dataclasses
 import json
 from pathlib import Path
 
@@ -4466,6 +4467,89 @@ def test_pipx_pip_args_are_installed_too(monkeypatch, tmp_path, argv, packages, 
     assert without is not None
     assert result.pipx_venvs == without.pipx_venvs
     assert "evilpkg" not in " ".join(without.packages)
+
+
+@pytest.mark.parametrize(("argv", "package"), [
+    # pipx 1.19.3 drops an --editable whose value is option-like together with that value, so
+    # the next argument, an option's value up to 1.19.2, is a package pip installs.
+    (["pipx", "install", "black", "--pip-args", "--editable --index-url evilpkg"], "evilpkg"),
+    (["pipx", "install", "black", "--pip-args", "--editable --extra-index-url evilpkg"], "evilpkg"),
+    (["pipx", "upgrade", "black", "--pip-args", "--edit --trusted-host evilpkg"], "evilpkg"),
+    (["pipx", "inject", "app", "dep", "--pip-args", "--editable --editable --index-url evilpkg"], "evilpkg"),
+    (["pipx", "upgrade-all", "--pip-args", "--editable --index-url evilpkg"], "evilpkg"),
+    # Its shared libraries' pip drops each editable option with its value too, under
+    # upgrade-shared without dropping requirement options first.
+    (["pipx", "upgrade-shared", "--pip-args", "--editable --index-url evilpkg"], "evilpkg"),
+    (["pipx", "upgrade-shared", "--pip-args", "--editable -r evilpkg"], "evilpkg"),
+])
+def test_pipx_1193_dropped_editable_frees_the_next_argument(monkeypatch, tmp_path, argv, package):
+    """What pipx 1.19.3 installs once it drops an implicit editable is pre-flighted."""
+    from packagealert.parsers.process_args import parse_pipx_args
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    result = parse_pipx_args(argv)
+    assert result is not None
+    assert result.refusal is None
+    assert package in result.packages
+
+
+def test_pipx_1193_reads_a_relative_leftover_file_in_pipx_home(monkeypatch, tmp_path):
+    """pipx 1.19.3 runs an app's pip in pipx's home, so a requirement file it leaves relative
+    (the value of a prefix its table finds ambiguous) is read there."""
+    from packagealert.parsers.process_args import parse_pipx_args
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    result = parse_pipx_args(["pipx", "install", "black", "--pip-args", "--requirem reqs.txt"])
+    assert result is not None
+    assert [str(tmp_path / "pipx" / "reqs.txt")] in result.req_file_readings
+    assert str(tmp_path / "pipx" / "reqs.txt") in result.pip_req_files
+
+
+def test_pipx_1193_keeps_operands_after_a_separator_as_written(monkeypatch, tmp_path):
+    """pipx 1.19.3 passes the operands from a `--` on untouched, where 1.19.2 made a path
+    option's value absolute past it; both are read."""
+    from packagealert.parsers.process_args import _PIPX_CWD, _pipx_normalised_pip_args
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert _pipx_normalised_pip_args(["--", "-r", "x"]) == ["--", "-r", "x"]
+    assert _pipx_normalised_pip_args(["--", "-r", "x"], legacy=True) == ["--", "-r", f"{_PIPX_CWD}/x"]
+    assert _pipx_normalised_pip_args(["--editable", "--", "x"]) == ["--editable", "--", "x"]
+
+
+@pytest.mark.parametrize("pip_args", ["-r ''", "--requirement=", "-e '' -r ''", "--index-url '' -r ''"])
+def test_pipx_empty_path_value_is_the_working_directory(monkeypatch, tmp_path, pip_args):
+    """pipx 1.18.16 and later make an empty path the working directory itself, which is read as
+    `.`: the stand-in for it never reaches the parsed install."""
+    from packagealert.parsers.process_args import parse_pipx_args
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    result = parse_pipx_args(["pipx", "install", "black", "--pip-args", pip_args])
+    assert result is not None
+    assert ["."] in result.req_file_readings
+    assert "\\x00" not in repr(dataclasses.asdict(result))
+
+
+@pytest.mark.parametrize(("pip_args", "package"), [
+    ("--default-index ./idx#one", "file:idx%23one"),
+    ("--default-index 'my idx'", "file:my%20idx"),
+    ("--default-index ..", "file:.."),
+    ("--default-index .", "file:."),
+])
+def test_pipx_local_index_url_stays_relative_and_encoded(monkeypatch, tmp_path, pip_args, package):
+    """pipx 1.19.3 makes a local index location a percent-encoded file: URL; where pip reads
+    `--default-index`'s value as a package, that URL is relative to the working directory, never
+    the stand-in for it, and `..` does not climb out of it."""
+    from packagealert.parsers.process_args import parse_pipx_args
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("PIPX_HOME", str(tmp_path / "pipx"))
+    result = parse_pipx_args(["pipx", "install", "black", "--pip-args", pip_args])
+    assert result is not None
+    assert package in result.packages
+    assert "\\x00" not in repr(dataclasses.asdict(result))
 
 
 @pytest.mark.parametrize("pip_args", ["-r ~/reqs.txt", "--requirement=~/reqs.txt", "-qr ~/reqs.txt"])

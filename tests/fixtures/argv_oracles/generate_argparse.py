@@ -6,6 +6,7 @@ that parser's own actions. Nothing is executed — this only parses.
 
     /path/to/pipenv/venv/bin/python tests/fixtures/argv_oracles/generate_argparse.py pipenv
     /path/to/pipx/venv/bin/python   tests/fixtures/argv_oracles/generate_argparse.py pipx
+    /path/to/older/pipx/python      tests/fixtures/argv_oracles/generate_argparse.py pipx --normalised-only
 
 (`head -1 "$(readlink -f "$(which pipenv)")"` shows pipenv's interpreter.)
 Only command lines the tool ACCEPTS are recorded.
@@ -164,7 +165,63 @@ def _truth(tool, ns):
                     del os.environ["HOME"]
                 else:
                     os.environ["HOME"] = home
+        if out["cmd"] is not None and hasattr(pipx.package_specifier, "without_editable_pip_args"):
+            out.update(_pipx_install_forms(out["pip_args"], cmd, packages, locked=cmd == "install" and bool(reqs)))
     return out
+
+
+def _pipx_install_forms(pip_args, cmd, packages, *, locked):
+    """What pipx 1.19.3 and later pass to each install they run, from pipx's own functions,
+    recorded against /CWD and HOME=/HOME:
+    - pip_args_app: per spec (None for a stand-in PyPI name, when the command names none), the
+      arguments of the app's install (parse_specifier_for_install()); None where pipx refuses;
+    - pip_args_shared: the shared libraries' pip (`pip install --upgrade <these> pip`): their
+      maintenance drops requirement options, editables and positionals (without_requirements()),
+      except under upgrade-shared, which passes the arguments on with only editables dropped;
+    - pip_args_lock: `install --lock`'s install from the lock file (without_editable_pip_args()).
+    """
+    import tempfile
+
+    from pipx import package_specifier as ps
+    from pipx.util import PipxError
+
+    home, cwd = os.environ.get("HOME"), os.getcwd()
+    os.environ["HOME"] = "/HOME"
+    with tempfile.TemporaryDirectory() as scratch:
+        base = os.path.realpath(scratch)
+        os.mkdir(os.path.join(base, "localpkg"))
+        os.chdir(base)
+
+        def fixed(tokens):
+            return None if tokens is None else [t.replace(base, "/CWD") for t in tokens]
+
+        def attempt(make):
+            try:
+                return make()
+            except PipxError:
+                return None
+
+        try:
+            out = {}
+            if cmd != "upgrade-shared":
+                out["pip_args_app"] = [
+                    [spec, fixed(attempt(lambda s=spec: ps.parse_specifier_for_install(s or "standinpkg", list(pip_args))[1]))]
+                    for spec in (packages or [None])]
+            shared = list(pip_args) if cmd == "upgrade-shared" else ps.without_requirements(list(pip_args))
+            out["pip_args_shared"] = fixed(attempt(
+                lambda: ps.absolute_path_pip_args(ps.without_editable_pip_args(shared), Path(base))))
+            if locked:
+                out["pip_args_lock"] = [
+                    [spec, fixed(attempt(lambda a=args: ps.without_editable_pip_args(
+                        [t.replace("/CWD", base) for t in a])) if args is not None else None)]
+                    for spec, args in out["pip_args_app"]]
+            return out
+        finally:
+            os.chdir(cwd)
+            if home is None:
+                del os.environ["HOME"]
+            else:
+                os.environ["HOME"] = home
 
 
 def _corpus(tool):
@@ -222,7 +279,21 @@ def _corpus(tool):
                     "-r-q", "-r-qq", "-r--quiet", "-qr-q", "-r -q reqs.txt", "-q -r reqs.txt",
                     "--editable -r reqs.txt", "--edit -r reqs.txt", "--edit=evilpkg -r reqs.txt",
                     "--ind https://example.com/simple evilpkg", "--index https://example.com/simple evilpkg",
-                    "--req reqs.txt", "--requirem reqs.txt", "--requirem -qrx", "--requirem -r x", "--requirements reqs.txt")
+                    "--req reqs.txt", "--requirem reqs.txt", "--requirem -qrx", "--requirem -r x", "--requirements reqs.txt",
+                    # pipx 1.19.3 drops an --editable whose value is missing or option-like, value
+                    # and all, and keeps one with a value; operands after `--` pass through.
+                    "--editable --index-url evilpkg", "--editable --no-deps evilpkg", "--edit --index-url evilpkg",
+                    "--editable --find-links x evilpkg", "--editable ./localpkg", "--editable=evilpkg",
+                    "-e --index-url evilpkg", "--editable", "--e evilpkg", "-r reqs.txt -- evilpkg", "-- -r evilpkg",
+                    "--editable -- evilpkg", "--index-url ./simple evilpkg", "-i simple evilpkg",
+                    "--extra-index-url ~/idx evilpkg", "--index-url=file:simple evilpkg", "-r ''", "--target t evilpkg",
+                    "--prefix p -r reqs.txt", "--group g evilpkg", "--requirements-from-script s.py",
+                    "--editable --editable --index-url evilpkg", "--requirement -- evilpkg", "-r -- evilpkg",
+                    "--index-url -- evilpkg",
+                    # pipx 1.19.3 percent-encodes a local index location (Path.as_uri()).
+                    "--index-url './idx#one' evilpkg", "--extra-index-url 'my idx' evilpkg",
+                    "--index-url a%20b evilpkg", "--index 'name=./x?y z' evilpkg",
+                    "--default-index ./sub/../idx evilpkg", "-i caf\u00e9 evilpkg")
         for name in ("install", "inject", "upgrade", "upgrade-all", "install-all", "upgrade-shared"):
             words, _parser, tail = subs[name]
             for value in pip_args:
@@ -230,6 +301,10 @@ def _corpus(tool):
                 out.append([*words, *tail, f"--pip-args={value}"])
             out.append([*words, *tail, "--pip-args=-r"])
             out.append([*words, *tail, "--pip-args", "first", "--pip-args", "second"])
+        # A local path spec keeps its --editable (parse_specifier_for_install()).
+        for value in ("--editable", "--editable --index-url evilpkg", "--editable -r reqs.txt", "-r reqs.txt"):
+            out.append(["install", "./localpkg", "--pip-args", value])
+            out.append(["install", "./localpkg", "--lock", "pylock.toml", "--pip-args", value])
         # runpip: pip's own arguments after APP, and the quoted-string form.
         for tail in (["list"], ["show", "x"], ["freeze"], ["install", "--dry-run", "evilpkg"],
                      ["install", "-r", "r.txt", "evilpkg"], ["install --dry-run evilpkg"],
@@ -240,9 +315,26 @@ def _corpus(tool):
     return out
 
 
+def _record_normalised(cases):
+    """Add this pipx's normalisation of every --pip-args in *cases* to pipx_normalised.json,
+    beside the other versions recorded there (absolute_path_pip_args() changed in 1.19.3)."""
+    path = Path(__file__).with_name("pipx_normalised.json")
+    recorded = json.loads(path.read_text()) if path.exists() else {}
+    version = importlib.metadata.version("pipx")
+    seen = {json.dumps(truth["pip_args"]): truth.get("pip_args_normalised")
+            for _argv, truth in cases if truth.get("pip_args") and truth["cmd"] is not None}
+    recorded[version] = [[json.loads(k), v] for k, v in sorted(seen.items())]
+    path.write_text(json.dumps(dict(sorted(recorded.items())), indent=0) + "\n")
+    print(f"pipx {version}: {len(seen)} normalisations recorded in {path}")
+
+
 if __name__ == "__main__":
     tool = sys.argv[1]
     cases = [[argv, _truth(tool, ns)] for argv in _corpus(tool) if (ns := _parse(tool, argv)) is not None]
-    path = Path(__file__).with_name(f"{tool}.json")
-    path.write_text(json.dumps({tool: importlib.metadata.version(tool), "cases": cases}, indent=0) + "\n")
-    print(f"{tool}: {len(cases)} accepted cases recorded in {path}")
+    if tool == "pipx":
+        _record_normalised(cases)
+    # --normalised-only: an older pipx, recorded only for its normalisation.
+    if "--normalised-only" not in sys.argv[2:]:
+        path = Path(__file__).with_name(f"{tool}.json")
+        path.write_text(json.dumps({tool: importlib.metadata.version(tool), "cases": cases}, indent=0) + "\n")
+        print(f"{tool}: {len(cases)} accepted cases recorded in {path}")
