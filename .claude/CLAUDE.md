@@ -18,6 +18,18 @@ Lowercase kebab-case, no slashes, branched from an up-to-date `main`:
 | Feature or other work | `<slug>` | `pa-run-backends` |
 | Release preparation | `prepare-X.Y.Z` | `prepare-0.10.0` |
 
+## Independent review before a PR
+
+Before opening a PR (or pushing a branch for review), have a fresh agent review the change, so most findings are settled before Copilot sees it. Run it once the fix is done and the tests, ruff and pyright pass.
+
+- **A fresh agent, not a fork.** Use the Agent tool with a fresh agent type such as `general-purpose`, never `fork`, which inherits the implementer's context. Leave the model at the session's.
+- **Give it the code, not the conclusion.** The brief holds the issue number and text, a path to the diff against `main` (committed and uncommitted, written to the scratchpad), and a pointer to this file. Leave out the implementer's reasoning about why the change is right: a reviewer told the answer tends to confirm it.
+- **Scope:** correctness and security bugs in the change; call sites and sibling copies of the changed logic that were missed (this codebase often has several unshared copies of one pattern); tests that pass without the fix or pass vacuously; docs and comments that no longer match the code; and breaches of the rules in this file. Each finding comes with `file:line`, a concrete failing input or state, and how sure the reviewer is.
+- **Read-only.** The reviewer edits nothing and runs no git command that changes state. It may read code, run the test suite and run scratch scripts, but never pa, pip, pipx, uv or npm against the real home, tool directories or caches (scratch homes only, as elsewhere in this file).
+- **Verify every finding before acting on it**, as for a Copilot finding: reproduce it, fix at root cause with a regression test that fails without the fix, mutation-test it, or decline it with reasons.
+- **Re-review only the fixes.** A new fresh agent gets the diff of the fixes, the findings they address and the same scope, and checks that each fix holds and adds nothing new. Stop when a round comes back clean, or after three rounds; then report what was found, fixed and declined, and go on to the PR.
+- The oracles and differential fuzzing above still apply to parser and sandbox work. The review adds to them and does not replace them.
+
 The slug is two to four words naming the problem, not the fix. Use one issue per branch, and put `Fixes #<issue>` in the PR description so the issue closes on merge.
 
 ## Auditing value-consuming flag lists
