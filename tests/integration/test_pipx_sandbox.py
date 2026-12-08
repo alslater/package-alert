@@ -163,11 +163,15 @@ def test_pa_run_pipx_runpip_writes_only_its_app(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.chdir(work)
     registry.load()
     other_before = sorted(str(p.relative_to(other)) for p in other.rglob("*"))
+    record_before = (venv / "pipx_metadata.json").read_bytes()
+    # As --apply runs it: the pins in a file in the directory it runs from.
+    (work / "pins.txt").write_text("six==1.16.0\n")
     rc = asyncio.run(SandboxRunner(AppConfig(), console=Console(stderr=True)).run(
-        ["pipx", "runpip", "localapp", "install", "six==1.16.0"]))
+        ["pipx", "runpip", "localapp", "install", "-r", str(work / "pins.txt")]))
     assert rc == 0
     assert list(venv.glob("lib/python*/site-packages/six-1.16.0.dist-info"))
     assert sorted(str(p.relative_to(other)) for p in other.rglob("*")) == other_before
+    assert (venv / "pipx_metadata.json").read_bytes() == record_before
 
 
 def _scratch_pipx_home(monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:

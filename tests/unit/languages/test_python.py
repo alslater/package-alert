@@ -3413,7 +3413,28 @@ def test_python_plugin_approves_pipx_trial_as_scratch():
     assert lang.is_scratch_command(pipx_app.trial_argv("httpie", meta, [("urllib3", "1.26.20")], workdir=work))
     assert not lang.is_read_only_command(pipx_app.trial_argv("httpie", meta, [], workdir=work))
     assert not lang.is_scratch_command(["pipx", "runpip", "a", "install", "x"])
-    assert not lang.is_scratch_command(pipx_app.apply_argv("httpie", meta, [("urllib3", "1.26.20")]))
+    assert not lang.is_scratch_command(pipx_app.apply_argv("httpie", meta, Path("/p/pins.txt")))
+
+
+def test_python_plugin_approves_a_pipx_trial_with_the_apps_cooldown():
+    """An app recording a cooldown has its trial pass --uploaded-prior-to P<n>D, as pipx passes it;
+    only that exact form is approved."""
+    import json
+
+    from packagealert.languages.python import PythonLanguage
+    from packagealert.languages.python_fix import pipx_app
+    from packagealert.sandbox.runner import SCRATCH_ROOT
+
+    meta = pipx_app.read_metadata(json.dumps({
+        "pipx_metadata_version": "0.13", "backend": "pip", "injected_packages": {},
+        "main_package": {"package": "httpie", "package_or_url": "httpie", "pip_args": [], "cooldown_days": 7}}))
+    lang = PythonLanguage()
+    trial = pipx_app.trial_argv("httpie", meta, [("urllib3", "1.26.20")], workdir=SCRATCH_ROOT / "trial-x")
+    assert lang.is_scratch_command(trial)
+    at = trial.index("P7D")
+    for bad in ("P0D", "7", "P7D ", "P7H", "-P7D", ""):
+        assert not lang.is_scratch_command([*trial[:at], bad, *trial[at + 1:]])
+    assert not lang.is_scratch_command([*trial[:at - 1], *trial[at + 1:at + 7], *trial[at - 1:at + 1], *trial[at + 7:]])
 
 
 def test_venv_site_packages_is_not_steered_to_a_decoy_by_pyvenv_cfg(tmp_path: Path) -> None:

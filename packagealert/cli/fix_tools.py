@@ -62,6 +62,11 @@ class ToolApplyTarget(Protocol):
 
     def apply_argv(self, plan: FixPlan) -> list[str] | None: ...
 
+    def run_argv(self, plan: FixPlan, cwd: Path) -> list[str] | None:
+        """``apply_argv()`` as run from the empty directory *cwd*, with any file it reads written
+        there (the sandbox hides the rest of the home)."""
+        ...
+
     def pin_problem(self, plan: FixPlan) -> str | None:
         """Why a verified plan has no command, when ``apply_argv()`` is None for a reason of its own."""
         ...
@@ -741,9 +746,12 @@ async def apply_tool(opts: ApplyOptions, adapter: ToolApplyTarget, root: ToolRoo
         # one against the directory it runs in.
         with pause(), _environ(adapter.run_env(parsed)), _empty_directory() as cwd, contextlib.chdir(cwd), \
                 (_stdout_to_stderr() if json_output else contextlib.nullcontext()):
-            if (moved := adapter.install_root(_try_parse(argv))) != root.root:
+            run_argv = adapter.run_argv(plan, cwd)
+            if run_argv is None:
+                raise RuntimeError("the plan has no command")
+            if (moved := adapter.install_root(_try_parse(run_argv))) != root.root:
                 raise RuntimeError(f"pa run would {action} the {kind} in {moved}, not in {root.root}")
-            code = await runner.run(argv, allow_network=not settings.no_network, extra_env=settings.env,
+            code = await runner.run(run_argv, allow_network=not settings.no_network, extra_env=settings.env,
                                     flags=settings.flags)
     except (KeyboardInterrupt, asyncio.CancelledError) as exc:
         interrupted = exc

@@ -43,6 +43,11 @@ async def test_trial_runs_in_the_real_trial_sandbox(monkeypatch: pytest.MonkeyPa
     home = Path(scratch) / "pipx_home"
     real = Path.home() / ".local" / "pipx"
     assert home.resolve() != real.resolve() and (home / "venvs" / "localapp").is_dir()
+    # HOME moves into the scratch root, as for the sandbox tests: the sandbox hides the real home,
+    # and with it an interpreter the scratch apps run on that lies there.
+    from tests.unit._home_isolation import redirect
+
+    redirect(monkeypatch, Path(scratch).resolve())
     monkeypatch.setenv("PIPX_HOME", str(home))
     monkeypatch.setenv("PIPX_SHARED_LIBS", str(home / "shared"))
     [root] = [r for r in python_tools.tool_roots(("pipx",)) if r.active]

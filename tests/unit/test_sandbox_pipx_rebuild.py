@@ -664,6 +664,85 @@ async def test_a_repository_planted_during_a_trial_fails_it(tmp_path: Path, monk
     assert not (checkout / ".git").exists() and list(checkout.glob(".git.pa-quarantine-*"))
 
 
+async def _trial_with_private_venvs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                    during=None, *, writes_lock: bool = True) -> tuple[list[str], Path, Path]:
+    """A pipx trial through run_captured(scratch=True), its bwrap command captured: (the command,
+    the venvs directory, the temporary directory its private copy is made in)."""
+    from packagealert.languages.python_fix import pipx_app
+
+    home = _home(tmp_path, monkeypatch)
+    venvs = home / ".local" / "pipx" / "venvs"
+    (venvs / "localapp").mkdir(parents=True)
+    lock = venvs / ".localapp.lock"
+    lock.touch()
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    temp = tmp_path / "tmp"
+    temp.mkdir()
+    monkeypatch.setattr(runner_mod.tempfile, "tempdir", str(temp))
+    monkeypatch.setattr(runner_mod, "SCRATCH_ROOT", tmp_path)
+    monkeypatch.setattr(runner_mod, "bwrap_available", lambda: True)
+    monkeypatch.setattr(runner_mod, "hidden_home_paths", list)
+    monkeypatch.setattr(runner_mod, "_approved_by_owner", lambda argv, hook="is_read_only_command": True)
+    monkeypatch.setattr(pipx_app, "is_trial_command", lambda argv: True)
+    monkeypatch.setattr(PythonLanguage, "scratch_write_files", lambda self, argv, cwd: [lock] if writes_lock else [])
+    seen: list[list[str]] = []
+
+    def fake_run(cmd, *a, **kw):
+        seen.append(cmd)
+        if during is not None:
+            during(_private(cmd, venvs))
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(runner_mod.subprocess, "run", fake_run)
+    await SandboxRunner(AppConfig()).run_captured(["pipx", "runpip", "localapp", "install", "x"], cwd=scratch,
+                                                  scratch=True)
+    return seen[0], venvs, temp
+
+
+async def test_a_trial_writes_a_private_venvs_directory_that_is_discarded(tmp_path: Path,
+                                                                        monkeypatch: pytest.MonkeyPatch) -> None:
+    """pipx 1.19.3's runpip writes a record of the app's metadata in venvs/ even for a dry run: the
+    trial gets a private copy of it, every real entry read-only over it and its lock still the
+    real one, and whatever it writes there is thrown away."""
+    def write_record(private: Path) -> None:
+        (private / ".localapp.txn").write_text("{}")
+
+    cmd, venvs, temp = await _trial_with_private_venvs(tmp_path, monkeypatch, write_record)
+    private = _private(cmd, venvs)
+    assert _index(cmd, "--ro-bind", venvs / "localapp") > _index(cmd, "--bind", private, venvs)
+    assert _index(cmd, "--bind", venvs / ".localapp.lock") > _index(cmd, "--bind", private, venvs)
+    assert not private.exists() and list(temp.iterdir()) == []
+    assert sorted(p.name for p in venvs.iterdir()) == [".localapp.lock", "localapp"]
+
+
+async def test_a_scratch_command_writing_nothing_in_place_still_gets_its_private_directory(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    cmd, venvs, temp = await _trial_with_private_venvs(tmp_path, monkeypatch, writes_lock=False)
+    private = _private(cmd, venvs)
+    assert _index(cmd, "--ro-bind", venvs / "localapp") > _index(cmd, "--bind", private, venvs)
+    assert not private.exists() and list(temp.iterdir()) == []
+
+
+async def test_container_isolation_refuses_a_scratch_command_with_a_private_directory(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(runner_mod.isolation, "selected", lambda: runner_mod.isolation.CONTAINER)
+    with pytest.raises(runner_mod.CapturedRunError, match="read-only mounts"):
+        await _trial_with_private_venvs(tmp_path, monkeypatch, writes_lock=False)
+
+
+async def test_a_trial_refused_by_its_transient_hook_does_not_run(tmp_path: Path,
+                                                                  monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(self, argv, cwd):
+        raise ValueError("no")
+
+    monkeypatch.setattr(PythonLanguage, "scratch_transient_dirs", refuse)
+    for writes_lock in (True, False):
+        (tmp_path / str(writes_lock)).mkdir()
+        with pytest.raises(runner_mod.CapturedRunError, match="scratch_transient_dirs.. refused the command: no"):
+            await _trial_with_private_venvs(tmp_path / str(writes_lock), monkeypatch, writes_lock=writes_lock)
+
+
 def test_pipx_reinstall_binds_measured_dirs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """reinstall renames the old venv into PIPX_HOME/.trash and locks PIPX_HOME/.shared.lock, so
     PIPX_HOME is one writable mount (a rename between two binds fails with EXDEV); its shared

@@ -13,11 +13,14 @@ over is recorded in ``PipxMetadata.unsupported``, and the caller holds the app.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
+import hashlib
 import itertools
 import json
 import os
 import re
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -62,11 +65,11 @@ _BOOL_FLAGS = frozenset({"--pre"})
 _EDITABLE_FLAGS = frozenset({"--editable", "-e"})
 # Changes how pip installs, not which versions it resolves.
 _IGNORED_FLAGS = frozenset({"--force-reinstall"})
-# pipx_metadata_version values pipx 1.18.4 and 1.18.16 read (its current one and the legacy ones it converts).
-_METADATA_VERSIONS = frozenset({f"0.{n}" for n in range(1, 13)})
-# And pipx 1.19.3's 0.13, which adds each package's preinstall_packages: specs pipx installs first, a local
-# one only a built wheel (read, never built in place). Read for what a rebuild builds from, not for a fix.
-_RECORD_VERSIONS = _METADATA_VERSIONS | {"0.13"}
+# pipx_metadata_version values pipx 1.19.3 reads: its 0.13 and the legacy ones it converts. 0.13's new
+# fields are read where they change what the fix installs (a package's lock_file and cooldown_days); the
+# rest (exposure, completions, expected_apps, environment, source_interpreter) concern pipx's own
+# installs, never runpip's.
+_METADATA_VERSIONS = frozenset({f"0.{n}" for n in range(1, 14)})
 
 
 class MetadataError(LockfileError):
@@ -100,6 +103,11 @@ class PipxMetadata:
     """Recorded pip options this module cannot carry over."""
     suffix: str = ""
     """``pipx install --suffix``: the app's venv is named after the main package plus this."""
+    locked: bool = False
+    """A package was installed from a lock file (``pipx install --lock``), which pipx replays."""
+    cooldown_days: int | None = None
+    """The longest cooldown a package records (``--cooldown``): the fix considers only releases
+    that old, as pipx would."""
 
 
 _PIN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*==[A-Za-z0-9][A-Za-z0-9._!+-]*\Z")
@@ -216,6 +224,9 @@ def _read_metadata(text: str, versions: frozenset[str]) -> PipxMetadata:
         package, bad = _package(entry, main=False)
         injected.append(package)
         unsupported += bad
+    entries = [doc["main_package"], *injected_doc.values()]
+    locked = any(_lock_file(entry) for entry in entries)
+    cooldowns = [days for entry in entries if (days := _cooldown_days(entry))]
     index_urls = {a[1] for p in (main, *injected) for a in zip(p.pip_args, p.pip_args[1:]) if a[0] == "--index-url"}
     if len(index_urls) > 1:
         unsupported.append("--index-url (differs between packages)")
@@ -232,12 +243,31 @@ def _read_metadata(text: str, versions: frozenset[str]) -> PipxMetadata:
         python=python.removeprefix("Python ").strip() or None if isinstance(python, str) else None,
         unsupported=tuple(dict.fromkeys(unsupported)),
         suffix=suffix,
+        locked=locked,
+        cooldown_days=max(cooldowns, default=None),
     )
+
+
+def _lock_file(entry: dict) -> bool:
+    """Whether a package record names the lock file it was installed from (0.13's ``lock_file``)."""
+    value = entry.get("lock_file")
+    if value is not None and not isinstance(value, str):
+        raise MetadataError("not a pipx metadata file (lock_file is not a path)")
+    return bool(value)
+
+
+def _cooldown_days(entry: dict) -> int | None:
+    """A package record's cooldown in days (0.13's ``cooldown_days``); None or 0 for none."""
+    value = entry.get("cooldown_days")
+    if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value < 0):
+        raise MetadataError("not a pipx metadata file (cooldown_days is not a number of days)")
+    return value
 
 
 def option_args(meta: PipxMetadata) -> list[str]:
     """The index and resolution options of the main package and every injected one, each pair
-    once, as the command and the trial pass them."""
+    once, as the command and the trial pass them, and the app's cooldown as pipx passes it to pip
+    (``--uploaded-prior-to P<n>D``, which every verified pip reads)."""
     out: list[str] = []
     seen: set[tuple[str, ...]] = set()
     for package in (meta.main, *meta.injected):
@@ -249,6 +279,8 @@ def option_args(meta: PipxMetadata) -> list[str]:
             if unit not in seen:
                 seen.add(unit)
                 out += unit
+    if meta.cooldown_days:
+        out += ["--uploaded-prior-to", f"P{meta.cooldown_days}D"]
     return out
 
 
@@ -260,14 +292,56 @@ def _pin_args(meta: PipxMetadata, pins: Sequence[tuple[str, str]]) -> list[str]:
     return [f"{n}=={v}" for n, v in pins if _norm(n) != main]
 
 
-def apply_argv(app: str, meta: PipxMetadata, pins: Sequence[tuple[str, str]]) -> list[str]:
-    """``pipx runpip`` installing *pins* into the app's venv; the main package is never named."""
-    return ["pipx", "runpip", app, "install", *option_args(meta), *_pin_args(meta, pins)]
+def pins_text(meta: PipxMetadata, pins: Sequence[tuple[str, str]]) -> str:
+    """The requirements file ``apply_argv()`` installs: one ``name==version`` line per pin, the main
+    package never among them."""
+    return "".join(f"{line}\n" for line in _pin_args(meta, pins))
+
+
+# Where the printed command's pins are kept, one file per set of pins (named by its contents).
+PINS_DIR = Path.home() / ".local" / "share" / "package-alert" / "fix-pins"
+
+
+def pins_file(text: str) -> Path:
+    """The file in ``PINS_DIR`` that holds the pins *text*."""
+    return PINS_DIR / f"pipx-{hashlib.sha256(text.encode()).hexdigest()[:16]}.txt"
+
+
+def write_pins(path: Path, text: str) -> None:
+    """Make *path* hold exactly *text*, written whole (a file of its own replaces what was there).
+    OSError when it cannot."""
+    from packagealert import safe_read
+
+    try:
+        # A link or anything but a plain file (a FIFO would block a plain read) is replaced.
+        if safe_read.read_bytes(path, follow_symlinks=False) == text.encode():
+            return
+    except OSError:
+        pass
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".pins-")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
+def apply_argv(app: str, meta: PipxMetadata, pins_path: Path) -> list[str]:
+    """``pipx runpip`` installing the pins in *pins_path* (``pins_text()``) into the app's venv.
+    The pins go through a requirements file: pipx 1.19 rewrites the record of an injected package
+    that runpip's command line names, which would make a later trial read the fix's pin as the
+    user's own."""
+    return ["pipx", "runpip", app, "install", *option_args(meta), "-r", str(pins_path)]
 
 
 # Not --quiet: pip prints a conflict's cause ("X depends on Y") only at its default verbosity.
 _TRIAL_HEAD = ["install", "--dry-run", "--no-input"]
 _TRIAL_FILES = (("-r", "reqs.txt"), ("-c", "cons.txt"), ("--report", "report.json"))
+_COOLDOWN_RE = re.compile(r"P[1-9][0-9]*D\Z")
 
 
 def _trial_files_args(workdir: Path) -> list[str]:
@@ -310,7 +384,7 @@ def _scratch_workdir(path: str) -> Path | None:
 
 def is_trial_command(argv: list[str]) -> bool:
     """Whether *argv* is exactly a ``trial_argv()``: ``pipx runpip APP install --dry-run
-    --no-input``, the carried-over options, ``reqs.txt``, ``cons.txt`` and ``report.json`` in one
+    --no-input``, the carried-over options and cooldown, ``reqs.txt``, ``cons.txt`` and ``report.json`` in one
     scratch directory, then only ``name==version`` pins."""
     if not argv or Path(argv[0]).name.removesuffix(".__pa_real") != "pipx":
         return False
@@ -332,6 +406,10 @@ def is_trial_command(argv: list[str]) -> bool:
             i += 2
         else:
             break
+    if rest[i:i + 1] == ["--uploaded-prior-to"]:  # the app's cooldown, as option_args() passes it
+        if not _COOLDOWN_RE.match(rest[i + 1] if i + 1 < len(rest) else ""):
+            return False
+        i += 2
     files = rest[i:i + 2 * len(_TRIAL_FILES)]
     if len(files) != 2 * len(_TRIAL_FILES) or (workdir := _scratch_workdir(files[1])) is None:
         return False
@@ -795,7 +873,7 @@ def recorded_checkouts(apps: Sequence[str], venvs: Path) -> list[Path]:
     out: list[Path] = []
     for text in texts:
         try:
-            meta = read_metadata(text, versions=_RECORD_VERSIONS)
+            meta = read_metadata(text)
         except MetadataError:
             continue
         out += [c for c in _checkouts(meta) if c not in out]
@@ -1246,10 +1324,23 @@ class PipxAppFixAdapter:
         if not plan.planned or self.held_reason() is not None:
             return None
         try:
-            pins = self.pins(plan)
-            return apply_argv(self.env.name, self.meta, pins) if pins else None
-        except ValueError:
+            text = pins_text(self.meta, self.pins(plan))
+            if not text:
+                return None
+            path = pins_file(text)
+            write_pins(path, text)
+        except (ValueError, OSError):
             return None
+        return apply_argv(self.env.name, self.meta, path)
+
+    def run_argv(self, plan: FixPlan, cwd: Path) -> list[str] | None:
+        """``apply_argv()`` as ``--apply`` runs it from the empty directory *cwd*: with its pins in
+        a file there, which the sandbox shows the command (it hides the rest of the home)."""
+        if self.apply_argv(plan) is None:
+            return None
+        path = cwd / "pins.txt"
+        write_pins(path, pins_text(self.meta, self.pins(plan)))
+        return apply_argv(self.env.name, self.meta, path)
 
     def commands(self, plan: FixPlan, project_dir: Path | None = None,
                  sync_flags: tuple[str, ...] = ()) -> list[list[str]]:
@@ -1298,6 +1389,10 @@ class PipxAppFixAdapter:
                                  pip_version=trial_pip_version(self.env)[0], timed_out=r.timed_out,
                                  stdout=r.stdout, workdir=copies[-1] if copies else None)
         if result.status != "resolved":
+            if meta.cooldown_days and result.detail.startswith("Could not find a version"):
+                result = dataclasses.replace(result, detail=(
+                    f"{result.detail} (pip considers only releases older than the app's "
+                    f"{meta.cooldown_days}-day cooldown)"))
             return result
         # The changes' old versions are installed ones: those not from the public registry are
         # not looked up there either.
@@ -1362,6 +1457,9 @@ class PipxAppFixAdapter:
         if meta.unsupported:
             # An unknown pip argument is kept as written, and may be a URL with credentials.
             return redacted_text(f"the command cannot carry over the app's {', '.join(meta.unsupported)}")
+        if meta.locked:
+            # pipx upgrade refuses such an app, and pipx reinstall would put the lock's versions back.
+            return f"it was installed from a lock file: update the lock file and run pipx reinstall {self.env.name}"
         if meta.backend == "uv":
             return "uv backend not supported yet"
         if meta.backend != "pip":
@@ -1391,13 +1489,20 @@ class PipxAppFixAdapter:
         return f"pipx-app-{self.env.name}"
 
     def pin_problem(self, plan: FixPlan) -> str | None:
-        """Why the verified plan has no command although the app is not held: ``pins()``'s reason."""
+        """Why the verified plan has no command although the app is not held: ``pins()``'s reason,
+        or why the pins file the command reads cannot be written."""
         if not plan.planned or self.held_reason() is not None:
             return None
         try:
-            _pin_args(self.meta, self.pins(plan))
+            text = pins_text(self.meta, self.pins(plan))
         except ValueError as exc:
             return str(exc)
+        if text:
+            path = pins_file(text)
+            try:
+                write_pins(path, text)
+            except OSError as exc:
+                return f"could not write the pins file {path} ({exc.strerror or exc})"
         return None
 
     def install_root(self, parsed: object) -> Path | None:
