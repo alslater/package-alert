@@ -1031,6 +1031,10 @@ class UvToolFixAdapter:
             return ["uv", "tool", "upgrade", self.env.name]
         return install_argv(self.receipt, pins, self.python)
 
+    def run_argv(self, plan: FixPlan, cwd: Path) -> list[str] | None:
+        """``apply_argv()``: the command reads no file of pa's, so it runs from *cwd* unchanged."""
+        return self.apply_argv(plan)
+
     def commands(self, plan: FixPlan, project_dir: Path | None = None,
                  sync_flags: tuple[str, ...] = ()) -> list[list[str]]:
         """The printed command: ``apply_argv()`` with credentials redacted, and, when uv's tool

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -15,6 +16,7 @@ from packagealert.languages.python_fix.pipx_app import (
     is_trial_command,
     option_args,
     parse_pip_trial,
+    pins_text,
     read_metadata,
     trial_argv,
     trial_files,
@@ -181,7 +183,7 @@ def test_editable_is_unsupported_on_an_injected_package() -> None:
 def test_force_reinstall_is_ignored() -> None:
     meta = _read(_meta(_pkg("app", "/work/app", ["--force-reinstall"])))
     assert meta.unsupported == ()
-    assert "--force-reinstall" not in apply_argv("app", meta, [("x", "1")])
+    assert "--force-reinstall" not in apply_argv("app", meta, Path("/p/pins.txt"))
     assert "--force-reinstall" not in trial_argv("app", meta, [("x", "1")], workdir=_w())
 
 
@@ -206,16 +208,16 @@ def test_read_metadata_rejects_unknown_version_and_missing_pip_args() -> None:
     with pytest.raises(MetadataError):
         _read(doc)
     assert _read(_meta(_pkg("a", "a"), pipx_metadata_version="0.12")).version == "0.12"
-    # pipx 1.19.3's 0.13 is read for what a rebuild builds from, not yet for a fix (#158).
-    with pytest.raises(MetadataError, match="unsupported pipx metadata version 0.13"):
-        _read(_meta(_pkg("a", "a"), pipx_metadata_version="0.13"))
+    assert _read(_meta(_pkg("a", "a"), pipx_metadata_version="0.13")).version == "0.13"
+    with pytest.raises(MetadataError, match="unsupported pipx metadata version 0.14"):
+        _read(_meta(_pkg("a", "a"), pipx_metadata_version="0.14"))
 
 
 @pytest.mark.parametrize("name", ["-r", "a b", "a\nb", "", "a==1"])
 def test_bad_pin_names_are_refused(name: str) -> None:
     meta = _httpie()
     with pytest.raises(ValueError):
-        apply_argv("httpie", meta, [(name, "1.0")])
+        pins_text(meta, [(name, "1.0")])
     with pytest.raises(ValueError):
         trial_argv("httpie", meta, [(name, "1.0")], workdir=_w())
     argv = trial_argv("httpie", meta, [], workdir=_w())
@@ -239,14 +241,17 @@ def test_pip_args_equals_form_and_dedupe() -> None:
     assert option_args(meta) == ["--index-url", "https://i.example/s", "--trusted-host", "i.example", "--pre"]
 
 
-def test_apply_argv_never_names_the_main_package() -> None:
+def test_apply_argv_reads_its_pins_from_a_file_that_never_names_the_main_package() -> None:
+    """pipx 1.19 rewrites the record of an injected package runpip's command line names, so the
+    pins reach pip only through the file, as the trial's own requirements do."""
     meta = _httpie()
-    argv = apply_argv("httpie", meta, [("urllib3", "1.26.19"), ("certifi", "2024.2.2")])
-    assert argv == ["pipx", "runpip", "httpie", "install", *option_args(meta),
-                    "urllib3==1.26.19", "certifi==2024.2.2"]
+    argv = apply_argv("httpie", meta, Path("/p/pins.txt"))
+    assert argv == ["pipx", "runpip", "httpie", "install", *option_args(meta), "-r", "/p/pins.txt"]
     assert option_args(meta)
-    assert apply_argv("httpie", meta, [("HTTPie", "9.9"), ("urllib3", "1.26.19")]) == [
-        "pipx", "runpip", "httpie", "install", *option_args(meta), "urllib3==1.26.19"]
+    assert pins_text(meta, [("urllib3", "1.26.19"), ("certifi", "2024.2.2")]) == (
+        "urllib3==1.26.19\ncertifi==2024.2.2\n")
+    assert pins_text(meta, [("HTTPie", "9.9"), ("urllib3", "1.26.19")]) == "urllib3==1.26.19\n"
+    assert pins_text(meta, [("HTTPie", "9.9")]) == ""
 
 
 def test_trial_argv_passes_main_only_through_files() -> None:
@@ -649,6 +654,20 @@ def test_pip_263_under_pipx_1_18_16_reads_the_same() -> None:
     assert conflict.detail == "requests 2.25.1 requires urllib3<1.27 and >=1.21.1"
 
 
+def test_pip_263_under_pipx_1_19_3_reads_the_same() -> None:
+    """pip 26.3 run by pipx 1.19.3's runpip (pip in the caller's directory, so its progress lines
+    name paths relative to it) reports and fails as under pipx 1.18.16."""
+    now = {**_HTTPIE, "urllib3": frozenset({"1.26.20"}), "certifi": frozenset({"2026.11.20"}),
+           "pygments": frozenset({"2.21.0"})}
+    assert _case("pipx1193_baseline", installed=now).changes == ()
+    assert _case("pipx1193_upgrade", installed=now, pinned={"urllib3": "1.26.19"}).changes == (
+        Change("update", "urllib3", "1.26.20", "1.26.19"),)
+    conflict = _case("pipx1193_conflict", installed=now, pinned={"urllib3": "2.2.2"})
+    assert conflict.status == "blocked"
+    assert conflict.blocker == Blocker("requests", "urllib3<1.27 and >=1.21.1", "2.25.1")
+    assert conflict.detail == "requests 2.25.1 requires urllib3<1.27 and >=1.21.1"
+
+
 # ---- the adapter -----------------------------------------------------------------------------
 
 _VENVS = Path("/home/user/.local/pipx/venvs")
@@ -896,8 +915,9 @@ def test_pins_include_an_unplanned_dependency_the_fix_moves() -> None:
     plan = FixPlan(planned=[_fix("requests", "2.25.1", "2.32.0")], verified_after=_FIXED_AFTER)
     pins = [("charset-normalizer", "3.3.0"), ("idna", "3.7"), ("requests", "2.32.0")]
     assert a.pins(plan) == pins
-    assert a.apply_argv(plan) == ["pipx", "runpip", "httpie", "install", "charset-normalizer==3.3.0", "idna==3.7",
-                                  "requests==2.32.0"]
+    argv = a.apply_argv(plan)
+    assert argv is not None and argv[:-1] == ["pipx", "runpip", "httpie", "install", "-r"]
+    assert Path(argv[-1]).read_text() == "charset-normalizer==3.3.0\nidna==3.7\nrequests==2.32.0\n"
     # Never the main package, even if the verified end state moved it.
     moved_main = FixPlan(planned=plan.planned, verified_after={**_FIXED_AFTER, "httpie": frozenset({"3.2.4"})})
     assert a.pins(moved_main) == pins
@@ -1248,11 +1268,11 @@ async def test_local_find_links_is_bound_for_trial_and_apply(pipx_home: Path,
     assert wheels in seen["home_ro_dirs"]
     assert not any(wheels.is_relative_to(d) for d in seen["write_dirs"])
 
-    apply = apply_argv("httpie", meta, [("urllib3", "1.26.20")])
     cfg = AppConfig()
     cfg.sandbox.editable_roots = [pipx_home]
     cwd = pipx_home / "work"
     cwd.mkdir()
+    apply = apply_argv("httpie", meta, cwd / "pins.txt")
     ctx = _Context(argv=apply, parsed=_try_parse(apply), cwd=cwd)
     asm = SandboxRunner(cfg)._assemble_sandbox(ctx, apply, {}, None, on_extra_write=None, read_only=False)
     assert asm is not None
@@ -1288,9 +1308,9 @@ async def test_trial_and_apply_see_the_same_pip_configuration(pipx_home: Path,
                                 pipx_home)
     trial = _pip_config_seen(seen["env"], [*seen["home_ro_dirs"], *seen["write_dirs"]], pipx_home, venv)
 
-    apply = apply_argv("httpie", meta, [("urllib3", "1.26.20")])
     cwd = pipx_home / "work"
     cwd.mkdir()
+    apply = apply_argv("httpie", meta, cwd / "pins.txt")
     ctx = _Context(argv=apply, parsed=_try_parse(apply), cwd=cwd)
     asm = SandboxRunner(AppConfig())._assemble_sandbox(ctx, apply, {}, None, on_extra_write=None, read_only=False)
     assert asm is not None
@@ -1634,3 +1654,137 @@ def test_a_pin_the_command_cannot_carry_is_the_pin_problem() -> None:
                    verified_after={**_FIXED_AFTER, "requests": frozenset({"2.32.0 --pre"})})
     assert a.pin_problem(plan) == "not a plain name==version pin"
     assert a.apply_argv(plan) is None and a.commands(plan) == []
+
+
+# ---- metadata 0.13 (pipx 1.19.3) ---------------------------------------------------------------
+
+
+def test_an_app_installed_from_a_lock_file_is_held() -> None:
+    """pipx upgrade refuses such an app and pipx reinstall puts the lock's versions back, so the
+    lock file is what to update."""
+    doc = _meta(_pkg("httpie", "httpie", lock_file="/work/pylock.toml"), pipx_metadata_version="0.13")
+    a = _adapter(doc)
+    assert a.meta.locked
+    assert a.held_reason() == ("it was installed from a lock file: update the lock file and run "
+                               "pipx reinstall httpie")
+    assert not _adapter(_meta(_pkg("httpie", "httpie", lock_file=None), pipx_metadata_version="0.13")).meta.locked
+
+
+def test_the_longest_recorded_cooldown_reaches_pip_as_pipx_passes_it() -> None:
+    doc = _meta(_pkg("httpie", "httpie", cooldown_days=3), {"requests": _pkg("requests", "requests", cooldown_days=7)},
+                pipx_metadata_version="0.13")
+    meta = _read(doc)
+    assert meta.cooldown_days == 7 and meta.unsupported == ()
+    assert option_args(meta)[-2:] == ["--uploaded-prior-to", "P7D"]
+    assert apply_argv("httpie", meta, Path("/p/pins.txt"))[4:6] == ["--uploaded-prior-to", "P7D"]
+    trial = trial_argv("httpie", meta, [("urllib3", "1.26.20")], workdir=_w())
+    assert trial[trial.index("--uploaded-prior-to") + 1] == "P7D"
+    for none in (None, 0):
+        assert "--uploaded-prior-to" not in option_args(_read(_meta(_pkg("httpie", "httpie", cooldown_days=none))))
+
+
+@pytest.mark.parametrize(("field", "value"), [("cooldown_days", "7"), ("cooldown_days", True), ("cooldown_days", -1),
+                                              ("cooldown_days", 1.5), ("lock_file", ["/x"]), ("lock_file", 1)])
+@pytest.mark.parametrize("where", ["main", "injected"])
+def test_a_malformed_0_13_field_is_not_an_apps_record(field: str, value: Any, where: str) -> None:
+    bad = _pkg("b", "b", **{field: value})
+    doc = _meta(bad) if where == "main" else _meta(_pkg("a", "a"), {"b": bad})
+    with pytest.raises(MetadataError, match=field):
+        _read(doc)
+
+
+async def test_a_version_the_cooldown_rules_out_says_so(tmp_path: Path) -> None:
+    a = _adapter(_meta(_pkg("httpie", "httpie", cooldown_days=7), {"requests": _pkg("requests", "requests==2.25.1")},
+                       pipx_metadata_version="0.13"))
+    stderr = ("ERROR: Could not find a version that satisfies the requirement urllib3==1.26.20 (from versions: 1.26.5)\n"
+              "ERROR: No matching distribution found for urllib3==1.26.20\n")
+    run = _Run({("urllib3==1.26.20",): None}, tmp_path, rc=1, stderr=stderr)
+    result = await a._run([("urllib3", "1.26.20")], cast("TrialRunner", run))
+    assert result.status == "blocked"
+    assert result.detail == ("Could not find a version that satisfies the requirement urllib3==1.26.20 "
+                             "(pip considers only releases older than the app's 7-day cooldown)")
+
+
+# ---- the pins file ---------------------------------------------------------------------------
+
+
+def test_write_pins_writes_the_file_whole_and_only_when_it_differs(tmp_path: Path) -> None:
+    import stat
+
+    from packagealert.languages.python_fix.pipx_app import pins_file, write_pins
+
+    path = tmp_path / "pins" / "p.txt"
+    write_pins(path, "a==1\n")
+    assert path.read_text() == "a==1\n"
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
+    before = path.stat().st_ino
+    write_pins(path, "a==1\n")
+    assert path.stat().st_ino == before
+    write_pins(path, "a==2\n")
+    assert path.read_text() == "a==2\n"
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.write_text("a==1\n")
+    path.unlink()
+    path.symlink_to(elsewhere)
+    write_pins(path, "a==1\n")
+    assert not path.is_symlink() and elsewhere.read_text() == "a==1\n"
+    assert not [p for p in path.parent.iterdir() if p.name.startswith(".pins-")]
+    assert pins_file("a==1\n") == pins_file("a==1\n") != pins_file("a==2\n")
+
+
+@pytest.mark.parametrize("linked", [False, True])
+def test_write_pins_replaces_a_fifo_without_reading_it(tmp_path: Path, linked: bool) -> None:
+    """A FIFO at the pins path (or a link to one) would block a plain read forever."""
+    import threading
+
+    from packagealert.languages.python_fix.pipx_app import write_pins
+
+    fifo = tmp_path / "fifo"
+    os.mkfifo(fifo)
+    path = tmp_path / "p.txt"
+    if linked:
+        path.symlink_to(fifo)
+    else:
+        path = fifo
+    done = threading.Thread(target=write_pins, args=(path, "a==1\n"), daemon=True)
+    done.start()
+    done.join(timeout=10)
+    assert not done.is_alive()
+    assert not path.is_symlink() and path.is_file() and path.read_text() == "a==1\n"
+
+
+def test_apply_writes_the_printed_pins_file_and_runs_from_a_copy_in_its_directory(tmp_path: Path) -> None:
+    from packagealert.languages.python_fix import pipx_app
+
+    a = _adapter(_httpie_doc(), _FIX_INSTALLED)
+    plan = FixPlan(planned=[_fix("requests", "2.25.1", "2.32.0")], verified_after=_FIXED_AFTER)
+    printed = a.apply_argv(plan)
+    assert printed is not None and Path(printed[-1]).parent == pipx_app.PINS_DIR
+    assert a.commands(plan)[-1][-1] == printed[-1]
+    ran = a.run_argv(plan, tmp_path)
+    assert ran == [*printed[:-1], str(tmp_path / "pins.txt")]
+    assert (tmp_path / "pins.txt").read_text() == Path(printed[-1]).read_text()
+
+
+def test_a_pins_file_that_cannot_be_written_is_a_pin_problem(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from packagealert.languages.python_fix import pipx_app
+
+    blocker = tmp_path / "file"
+    blocker.write_text("")
+    monkeypatch.setattr(pipx_app, "PINS_DIR", blocker / "pins")
+    a = _adapter(_httpie_doc(), _FIX_INSTALLED)
+    plan = FixPlan(planned=[_fix("requests", "2.25.1", "2.32.0")], verified_after=_FIXED_AFTER)
+    assert a.apply_argv(plan) is None
+    problem = a.pin_problem(plan)
+    assert problem is not None and problem.startswith(f"could not write the pins file {blocker / 'pins'}")
+
+
+def test_pa_run_preflights_the_pins_file(tmp_path: Path) -> None:
+    from packagealert.sandbox.runner import _try_parse
+
+    pins = tmp_path / "pins.txt"
+    pins.write_text("urllib3==1.26.20\n")
+    parsed = _try_parse(apply_argv("httpie", _httpie(), pins))
+    assert parsed is not None and parsed.manager == "pipx"
+    assert pins in [Path(f) for f in parsed.req_files] and parsed.packages == []

@@ -86,13 +86,33 @@ def _plan(after: dict[str, str] | None = None) -> FixPlan:
 
 
 class Runner:
+    """Records each command run, its pins file shown as its name and contents (``_RUN``)."""
+
     def __init__(self, action, code: int = 0):
         self.action, self.code, self.calls = action, code, []
 
     async def run(self, argv, **kwargs):
-        self.calls.append(argv)
+        pins = Path(argv[argv.index("-r") + 1])
+        # Read in the directory the command runs in: the sandbox hides the rest of the home.
+        assert pins.parent == Path.cwd()
+        self.calls.append([*argv[:argv.index("-r")], "-r", pins.name, pins.read_text()])
         self.action()
         return self.code
+
+
+_RUN = ["pipx", "runpip", "foo", "install", "-r", "pins.txt", "urllib3==1.26.19\n"]
+
+
+def _printed(command) -> list[str]:
+    """The printed command, its pins file (kept in pa's pins directory) shown by its contents."""
+    from packagealert.languages.python_fix import pipx_app
+
+    pins = Path(command[-1])
+    assert command[-2] == "-r" and pins.parent == pipx_app.PINS_DIR
+    return [*command[:-1], pins.read_text()]
+
+
+_PRINTED = ["pipx", "runpip", "foo", "install", "-r", "urllib3==1.26.19\n"]
 
 
 _SETTINGS = SimpleNamespace(no_network=False, env=[], flags={})
@@ -117,7 +137,7 @@ async def test_pipx_apply_accepts_exact_end_state_and_discards_copies(app):
     outcome, interrupted = await _apply(app, runner)
     assert interrupted is None
     assert outcome["applied"] is True, outcome["reason"]
-    assert runner.calls == [["pipx", "runpip", "foo", "install", "urllib3==1.26.19"]]
+    assert runner.calls == [_RUN]
     assert outcome["changes"] == [{"package": "urllib3", "before": ["1.26.5"], "after": ["1.26.19"]}]
     backup = Path(outcome["backup"])
     assert sorted(p.name for p in backup.iterdir()) == ["pipx_metadata.json"]
@@ -226,7 +246,7 @@ async def test_apply_refuses_pas_own_environment(app, monkeypatch, tmp_path):
     runner = Runner(_upgrade(app))
     outcome, _ = await _apply(app, runner)
     assert outcome["reason"] == "pa's own environment: run the printed command yourself"
-    assert outcome["command"] == ["pipx", "runpip", "foo", "install", "urllib3==1.26.19"]
+    assert _printed(outcome["command"]) == _PRINTED
     assert runner.calls == []
     assert not app.backups.exists()
 
@@ -343,7 +363,7 @@ async def test_pipx_apply_text_uses_its_own_words_and_says_a_failure_once(app, m
                                target=target)
     captured = capsys.readouterr()
     out = captured.out + captured.err
-    assert runner.calls == [["pipx", "runpip", "foo", "install", "urllib3==1.26.19"]]
+    assert runner.calls == [_RUN]
     if succeeds:
         assert "Applied (packages pinned with pipx runpip):" in out
         assert "tool reinstalled" not in out
@@ -409,7 +429,7 @@ async def test_each_real_apply_outcome_maps_to_its_status(app, monkeypatch, tmp_
     runner = Runner(lambda: shutil.rmtree(app.venv / "lib"), code=1) if case == "rolled_back" else Runner(_upgrade(app))
     outcome, _ = await _apply(app, runner, plan)
     got = _status(plan, outcome)
-    assert got["command"] == ["pipx", "runpip", "foo", "install", "urllib3==1.26.19"]
+    assert _printed(got["command"]) == _PRINTED
     if case == "accepted":
         assert got["status"] == "fixed"
     elif case == "rolled_back":
@@ -455,8 +475,12 @@ async def test_own_environment_refusal_still_shows_the_command(app, monkeypatch,
     if fmt == "text":
         out = captured.out + captured.err
         assert "Not applied: pa's own environment: run the printed command yourself" in out
-        assert "pipx runpip foo install urllib3==1.26.19" in out
+        from packagealert.languages.python_fix import pipx_app
+
+        [pins] = pipx_app.PINS_DIR.iterdir()
+        assert pins.read_text() == "urllib3==1.26.19\n"
+        assert f"pipx runpip foo install -r {pins}" in out.replace("\n  ", "")
     else:
         (data,) = emitted
-        assert data["apply"]["command"] == ["pipx", "runpip", "foo", "install", "urllib3==1.26.19"]
+        assert _printed(data["apply"]["command"]) == _PRINTED
         assert data["planned"][0]["status"] == "held_for_apply"

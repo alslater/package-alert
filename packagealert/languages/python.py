@@ -3959,6 +3959,17 @@ class PythonLanguage:
             raise ValueError("the trial's files are not in its scratch copy")
         return pipx_app.trial_lock_files(argv, _pipx_venvs_dir(), _pipx_shared_libs())
 
+    def scratch_transient_dirs(self, argv: list[str], cwd: Path) -> list[Path]:
+        """The directories a scratch command keeps records of its own in while it runs: a pipx
+        app's trial in pipx's venvs directory (pipx 1.19.3's runpip writes a record of the app's
+        metadata there, through a temporary file, even for a dry run). The command writes a
+        private copy, discarded afterwards.
+
+        Optional hook, read by SandboxRunner.run_captured(scratch=True) only."""
+        from packagealert.languages.python_fix import pipx_app
+
+        return [_pipx_venvs_dir()] if pipx_app.is_trial_command(argv) else []
+
     def fix_adapters(self) -> list:
         """`pa fix` adapters for Python package managers (uv only so far).
 

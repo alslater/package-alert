@@ -1185,10 +1185,11 @@ class SandboxRunner:
                 raise CapturedRunError(f"not a scratch directory under {root}: {cwd}")
         cwd = cwd.absolute()
         # The files the command writes in place outside its copy (a pipx app's trial and its
-        # lock), asked for before anything is read or written: only such a command gets
-        # writable paths beyond its copy.
+        # lock), and the directories it keeps records of its own in, asked for before anything
+        # is read or written: only such a command gets writable paths beyond its copy.
         in_place = _scratch_write_paths(argv, cwd) if scratch else []
-        if in_place and isolation.selected() == isolation.CONTAINER:
+        transient_in_place = _scratch_transient_paths(argv, cwd) if scratch else []
+        if (in_place or transient_in_place) and isolation.selected() == isolation.CONTAINER:
             # Container isolation has no mount namespace: nothing it runs is kept read-only.
             raise CapturedRunError(CONTAINER_IN_PLACE_REFUSAL)
         parsed = _try_parse(argv)
@@ -1207,6 +1208,7 @@ class SandboxRunner:
         _resolve_targets(ctx, None)
         scratch_writes = _ScratchWrites() if in_place else None
         write_files: list[Path] = []
+        staged: list[_TransientDir] = []
         try:
             asm = self._assemble_sandbox(
                 ctx, list(argv), flags or {}, extra_env,
@@ -1270,8 +1272,15 @@ class SandboxRunner:
                 except OSError as exc:
                     raise CapturedRunError(f"could not start the command: {exc}") from exc
                 return CapturedRun(res.returncode, res.stdout, res.stderr, res.timed_out)
+            writable = [*asm.write_dirs, *write_files, *(p for pair in asm.writable_binds for p in pair)]
+            # Every entry the host directory holds stays read-only over the private copy, and
+            # nothing the command writes there is carried back.
+            transient, transient_ro = _transient_entries(transient_in_place, [], writable)
+            asm.transient_dirs = list(transient)
+            asm.ro_over_write += transient_ro
             if (why := _concealed_by_sandbox(ctx, asm, write_files)) is not None:
                 raise CapturedRunError(why)
+            staged = _stage_transient(transient, [], writable)
             with _sandbox_identity(ctx, asm) as identity:
                 try:
                     cmd = build_cmd(
@@ -1287,6 +1296,7 @@ class SandboxRunner:
                         write_files=write_files,
                         ro_over_write=asm.ro_over_write,
                         identity=identity,
+                        transient_dirs=[(t.private, t.real) for t in staged],
                     )
                 except ValueError as exc:
                     raise CapturedRunError(str(exc)) from exc
@@ -1311,6 +1321,10 @@ class SandboxRunner:
             return CapturedRun(proc.returncode, proc.stdout or "", proc.stderr or "")
         finally:
             _cleanup_writable_binds(asm.writable_binds)
+            for t in staged:
+                os.close(t.fd)
+                if not _remove_private(t.private.parent):
+                    log.warning("could not remove the private directory %s", t.private.parent)
 
     def _assemble_sandbox(
         self,
@@ -3814,6 +3828,26 @@ def _scratch_write_paths(argv: list[str], cwd: Path) -> list[Path]:
         raise CapturedRunError(f"scratch_write_files() refused the command: {exc}") from exc
     if not isinstance(raw, list) or not all(isinstance(p, Path) for p in raw):
         raise CapturedRunError("scratch_write_files() did not return a list of paths")
+    return raw
+
+
+def _scratch_transient_paths(argv: list[str], cwd: Path) -> list[Path]:
+    """The directories the owning plugin says a scratch command run in *cwd* keeps records of
+    its own in while it runs (its optional scratch_transient_dirs(argv, cwd) hook: pipx 1.19.3's
+    runpip writes one in its venvs directory, even for a dry run). The command writes a private
+    copy of each, discarded afterwards. CapturedRunError when the hook raises or returns
+    anything but a list of paths."""
+    lang_registry.load()
+    lang = lang_registry.for_process(re.split(r"[/\\]", argv[0])[-1]) if argv else None
+    fn = getattr(lang, "scratch_transient_dirs", None) if lang is not None else None
+    if not callable(fn):
+        return []
+    try:
+        raw = fn(list(argv), cwd)
+    except Exception as exc:
+        raise CapturedRunError(f"scratch_transient_dirs() refused the command: {exc}") from exc
+    if not isinstance(raw, list) or not all(isinstance(p, Path) for p in raw):
+        raise CapturedRunError("scratch_transient_dirs() did not return a list of paths")
     return raw
 
 

@@ -808,6 +808,17 @@ def is_scratch_command(self, argv: list[str]) -> bool:
     """True only for trial commands that write, and are therefore safe only in
     a disposable copy of the project's files. run_captured(scratch=True) runs
     them with the copy as the only writable path, and only on True."""
+
+def scratch_write_files(self, argv: list[str], cwd: Path) -> list[Path]:
+    """Files outside the copy a scratch command opens read-write in place
+    (a pipx app's trial: its lock). Raising refuses the command."""
+
+def scratch_transient_dirs(self, argv: list[str], cwd: Path) -> list[Path]:
+    """Directories a scratch command keeps records of its own in while it
+    runs (pipx 1.19.3's runpip: its venvs directory, even for a dry run).
+    The command writes a private copy of each, with every entry the real
+    directory holds bound read-only over it; nothing is carried back.
+    Raising refuses the command."""
 ```
 
 Both command hooks must accept an exact, closed form (subcommand, every
@@ -844,14 +855,22 @@ then only `name==version` pins: the Python plugin's `is_scratch_command` accepts
 that exact form (`pipx_app.is_trial_command()`), and only when the files are in
 the trial's own scratch copy. The main package reaches pip only through those
 files, since `runpip` rewrites `pipx_metadata.json` when a positional argument
-names it. A local or editable app's checkout, and a local injected package, is
+names it. A dry run writes no record, so the pins stay positional there; under
+pipx 1.19.3 it still writes a `.txn` record in `venvs/`, of which
+`scratch_transient_dirs()` gives it a private, discarded copy. A local or editable app's checkout, and a local injected package, is
 built in place by pip, so `sandbox_extra_write_paths` binds it writable (under
 `sandbox.editable_roots`, and only a directory with a `pyproject.toml`, `setup.py` or
 `setup.cfg`: `pipx_app.checkout_problem()`) with its repositories read-only. The adapter sets
 `drift_pinned_by`: its command pins what the app's own requirements move with nothing pinned,
-so a major or too-young version there holds the fix rather than only being reported. `--apply` runs
-`apply_argv(plan)` (`pipx runpip <app> install <pins>`, the main package never
-named) through `pa run`, sharing `apply_tool()` with the uv tool adapter through
+so a major or too-young version there holds the fix rather than only being reported. An app
+installed from a lock file (metadata 0.13's `lock_file`) is held, and the longest recorded
+`cooldown_days` reaches the trial and the fix as `--uploaded-prior-to P<n>D`.
+pipx 1.19.3's `runpip` also rewrites the record of each package a positional spec
+names, so the fix reads its pins from a file with `-r`, the main package never
+named: `apply_argv(plan)` prints `pipx runpip <app> install -r <pins file>` naming
+a file pa keeps (`~/.local/share/package-alert/fix-pins/`), and `--apply` runs
+`run_argv(plan, cwd)`, the same command reading a copy written into its empty
+working directory (the only one the sandbox shows), through `pa run`, sharing `apply_tool()` with the uv tool adapter through
 the `ToolApplyTarget` protocol in `cli/fix_tools.py`.
 
 | Adapter | Lock file | Trial | `--apply` |
@@ -859,7 +878,7 @@ the `ToolApplyTarget` protocol in `cli/fix_tools.py`.
 | uv | `uv.lock` | `uv lock --dry-run`, read-only in the project | the lock update in a scratch copy, then `uv sync --locked` |
 | npm | `package-lock.json` | `npm install --package-lock-only …` in a scratch copy | the same in a scratch copy, then `npm install` |
 | uv tool | the tool's `uv-receipt.toml` | `uv pip install --dry-run --upgrade --python <tool venv>`, read-only | `uv tool install --force …` (or `uv tool upgrade`) through `pa run`, with the whole tool backed up and restored on failure |
-| pipx app | the app's `pipx_metadata.json` | `pipx runpip <app> install --dry-run --report …` with the app's requirements in files in a scratch copy, the venv read-only | `pipx runpip <app> install <pins>` through `pa run` (shared libraries read-only), with the app's venv backed up and restored on failure |
+| pipx app | the app's `pipx_metadata.json` | `pipx runpip <app> install --dry-run --report …` with the app's requirements in files in a scratch copy, the venv read-only | `pipx runpip <app> install -r <pins file>` through `pa run` (shared libraries read-only), with the app's venv backed up and restored on failure |
 
 An adapter (`packagealert/remediate/adapter.py`, `FixAdapter`) holds no
 policy: planning, verification and output are shared. It provides:
