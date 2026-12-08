@@ -6,6 +6,9 @@ Re-recorded with npm 11.21.2 on node v26.13.0 (2026-11-15): the two stderr files
 from that run, and every lock file came out byte-identical when `F` also had
 `--before=2026-10-17T00:00:00Z` (which keeps the registry at the first recording's
 state; it is left out of the stderr runs because it changes the ETARGET wording).
+Re-recorded with npm 11.21.3 on node v26.13.0 (2026-12-07): the stderr files are from
+that run (only their log file names changed), and every lock file again came out
+byte-identical with `--before`.
 
 `package.json` is the fixture project's manifest:
 

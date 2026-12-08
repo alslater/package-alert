@@ -7,7 +7,11 @@ the universal options plus `add`/`install`'s finds the command, and a second
 pass with the universal options plus that command's own types and shorthands
 parses the line. Renamed options, `recursive`, `--filter` and `install <pkg>`
 are then applied as pnpm does, and pnpm 11's wrapper strips a leading `pm` and
-reparses `with current`.
+reparses `with current`. pnpm 11.28.13 rewrote both: when the exploratory pass
+finds no command it retries each command word on the line with that command's
+types (exploratory.ts), the command pass puts back a command word an option of
+the command swallowed (commandParse.ts), and the wrapper finds `pm` and
+`with current` with a nopt scan of its own before parsing (_strip_prefixes()).
 
 The tables are GENERATED from each pnpm version (_pnpm_tables.py) and nopt itself
 is the shared port in npm_argv; tests/unit/test_argv_oracles.py checks every
@@ -63,6 +67,11 @@ class _Tables:
     # pnpm 11.28.7+ types `--config.<key>` as the command declares <key>, in both
     # nopt passes (configDotTypes).
     typed_config_dot: bool
+    # pnpm 11.28.13+'s exploratory retries, command-token recovery and prefix scan.
+    retries: bool
+    # pnpm 11.29+'s isGlobalScope() also reads the `config.location`/`config.global`
+    # overrides, which are still prefixed when `--workspace-root` is checked.
+    scope_reads_config: bool
     universal: Types
     universal_shorthands: Shorthands
     renamed: dict[str, str]
@@ -97,6 +106,8 @@ def _tables(version: str) -> _Tables:
     return _Tables(
         major=int(version.split(".")[0]),
         typed_config_dot=tuple(int(x) for x in version.split(".")) >= (11, 28, 7),
+        retries=tuple(int(x) for x in version.split(".")) >= (11, 28, 13),
+        scope_reads_config=tuple(int(x) for x in version.split(".")) >= (11, 29),
         universal=t["universal"],
         universal_shorthands=_shorthands(t["universal_shorthands"]),
         renamed=t["renamed"],
@@ -129,6 +140,9 @@ def parse_cli_args(version: str, argv: list[str]) -> PnpmParse | None:
         return _parse(t, argv)
     # pnpm 11's wrapper: a leading `pm` forces the built-in command, and
     # `with current <cmd>` is reparsed without those two words.
+    if t.retries:
+        stripped = _strip_prefixes(t, argv)
+        return None if stripped is None else _parse(t, stripped)
     if argv[:1] == ["pm"]:
         argv = argv[1:]
     result = _parse(t, argv)
@@ -162,12 +176,19 @@ def _long_option_consumes_value(token: str, types: Types) -> bool:
 
 
 def _parse(t: _Tables, input_argv: list[str]) -> PnpmParse | None:
-    exploratory_types: Types = {
-        "filter": ("single", ("String",)), "help": _BOOL, "recursive": _BOOL,
-        **t.universal, **t.types_for("add"), **t.types_for("install"),
-    }
-    exploratory_shorthands: Shorthands = {"r": ("--recursive",), **t.universal_shorthands}
-    explored, e_remain = parse_with(input_argv, exploratory_types, exploratory_shorthands, frozenset(t.escape_args))
+    recovery: _Recovery | None = None
+    if t.retries:
+        win = _explore(t, input_argv)
+        explored, e_remain = win.parsed, win.remain
+        recovery = _recovery(t, input_argv, win)
+    else:
+        exploratory_types: Types = {
+            "filter": ("single", ("String",)), "help": _BOOL, "recursive": _BOOL,
+            **t.universal, **t.types_for("add"), **t.types_for("install"),
+        }
+        exploratory_shorthands: Shorthands = {"r": ("--recursive",), **t.universal_shorthands}
+        explored, e_remain = parse_with(input_argv, exploratory_types, exploratory_shorthands,
+                                        frozenset(t.escape_args))
 
     recursive_used = bool(e_remain) and e_remain[0] in _RECURSIVE_CMDS
     effective = e_remain[1:] if recursive_used else e_remain
@@ -182,6 +203,7 @@ def _parse(t: _Tables, input_argv: list[str]) -> PnpmParse | None:
     if fallback:
         cmd = command_name = t.fallback
         input_argv = [t.fallback or "", *input_argv]
+        recovery = None
     elif cmd not in special:
         if explored.get("help"):
             return None
@@ -191,11 +213,20 @@ def _parse(t: _Tables, input_argv: list[str]) -> PnpmParse | None:
     types: Types = {**t.universal, **t.types_for(command_name)}
     argv = input_argv
     config_dot: list[str] = []
+    # Where each input argument lands in *argv* (separateConfigDotArgs' mapInputIndex).
+    index_map = list(range(len(argv)))
     if t.major >= 11 and "config" in types:
         # pnpm 11 sets `--config.*` aside and merges it back after the parse
         # (separateConfigDotArgs/mergeExtractedConfigArgs), so it overrides.
-        config_dot = [a for a in argv if a.startswith("--config.")]
-        argv = [a for a in argv if not a.startswith("--config.")]
+        index_map = []
+        kept: list[str] = []
+        for a in argv:
+            index_map.append(len(kept))
+            if a.startswith("--config."):
+                config_dot.append(a)
+            else:
+                kept.append(a)
+        argv = kept
     if cmd in special:
         idx = 1 + (1 if recursive_used else 0) + (-1 if fallback and t.fallback == "run" else 0)
         escape: tuple[str, ...] = (e_remain[idx],) if 0 <= idx < len(e_remain) else ()
@@ -209,6 +240,9 @@ def _parse(t: _Tables, input_argv: list[str]) -> PnpmParse | None:
     config_types: Types = {f"config.{k}": v for k, v in types.items()} if t.typed_config_dot else {}
     main_types: Types = {"recursive": _BOOL, **types, **config_types}
     parsed, remain = parse_with(argv, main_types, shorthands, frozenset(escape))
+    if recovery is not None and recovery.tokens:
+        _restore_command_tokens(_Session(input_argv, argv, index_map, (main_types, shorthands, frozenset(escape)),
+                                         remain, recovery))
     options: dict[str, object] = dict(parsed)
     dropped = _clean(options, main_types)  # inside nopt, before pnpm's renames
     if config_dot:
@@ -237,6 +271,8 @@ def _parse(t: _Tables, input_argv: list[str]) -> PnpmParse | None:
         cmd = "add"
     elif not cmd and options.get("recursive"):
         cmd = "recursive"
+    if options.get("workspace-root") and _global_scope(t, options):
+        return None  # "--workspace-root may not be used with --global"
     deprecated = _DEPRECATED_OPTIONS if t.major < 11 else frozenset()
     # A scoped registry option (`--@scope:registry`) is known from pnpm 9.
     unknown = [k for k in options if k not in types and not k.startswith(("//", "config."))
@@ -247,6 +283,388 @@ def _parse(t: _Tables, input_argv: list[str]) -> PnpmParse | None:
         normalized[key.removeprefix("config.")] = value
     return PnpmParse(cmd=cmd, params=params, options=normalized, fallback=fallback, unknown=unknown,
                      dropped=dropped)
+
+
+def _global_scope(t: _Tables, options: dict[str, object]) -> bool:
+    """pnpm's test for a global command when it checks `--workspace-root` (8-10:
+    `global`; 11: isGlobalScope(), where a `location` decides first)."""
+    if t.major < 11:
+        return bool(options.get("global"))
+    location = options.get("location")
+    if location is None and t.scope_reads_config:
+        location = options.get("config.location")
+    if location is not None:
+        return location == "global"
+    is_global = options.get("global")
+    if is_global is None and t.scope_reads_config:
+        is_global = options.get("config.global")
+    return bool(is_global)
+
+
+# pnpm 11.28.13+ (exploratory.ts, commandParse.ts, and the wrapper's pnpm/src/parseCliArgs.ts).
+_SPECIAL_CMDS_11 = frozenset({"run", "dlx", "with"})
+_OPTION_SEPARATOR = re.compile(r"-{2,}")
+_MARKER_PREFIX = re.compile(r"__pnpm_prefix_(\d+)_")
+# VERSION_BOOTSTRAP_TYPES, part of the exploratory types.
+_BOOTSTRAP_TYPES: Types = {
+    "frozen-lockfile": _BOOL, "global": _BOOL, "global-dir": ("single", ("String",)), "lockfile": _BOOL,
+    "lockfile-dir": ("single", ("String",)), "npmrc-auth-file": ("single", ("String",)), "offline": _BOOL,
+    "prefer-offline": _BOOL, "registry": ("single", ("String",)), "state-dir": ("single", ("String",)),
+    "store-dir": ("single", ("String",)),
+}
+# The wrapper's PREFIX_WORDS.
+_PREFIX_WORDS = frozenset({"pm", "with", "current", *_RECURSIVE_CMDS})
+
+
+@dataclass(frozen=True)
+class _Candidate:
+    """A command word the exploratory pass may retry with (CandidateCommand)."""
+
+    name: str
+    cmd: str
+    fallback: bool
+
+
+@dataclass
+class _Win:
+    """One exploratory nopt run: its types, shorthands and result (ExploratoryWin)."""
+
+    types: Types
+    shorthands: Shorthands
+    parsed: dict[str, object]
+    remain: list[str]
+
+
+@dataclass
+class _Recovery:
+    """The command words the exploratory pass found, and how to find each in the input
+    (CommandTokenRecovery)."""
+
+    tokens: list[str]
+    t: _Tables
+    input_argv: list[str]
+    win: _Win
+
+    def locate(self, rank: int) -> int:
+        """locateRemainTokenIndex(): which input argument is the exploratory pass's
+        *rank*-th positional, found by tagging every copy of it."""
+        if rank >= len(self.win.remain):
+            return -1
+        token = self.win.remain[rank]
+        prefix = _marker_prefix(self.input_argv)
+        tags: dict[str, int] = {}
+        tagged: list[str] = []
+        for idx, arg in enumerate(self.input_argv):
+            if arg == token:
+                tag = f"{prefix}{idx}__"
+                tags[tag] = idx
+                tagged.append(tag)
+            else:
+                tagged.append(arg)
+        escape = (*self.t.escape_args, *tags) if token in self.t.escape_args else self.t.escape_args
+        remain = parse_with(tagged, self.win.types, self.win.shorthands, frozenset(escape))[1]
+        return tags.get(remain[rank], -1) if rank < len(remain) else -1
+
+
+@dataclass
+class _Session:
+    """restoreConsumedCommandTokens()'s state (RecoverySession)."""
+
+    input_argv: list[str]
+    filtered: list[str]
+    index_map: list[int]
+    spec: tuple[Types, Shorthands, frozenset[str]]
+    remain: list[str]
+    recovery: _Recovery
+    min_index: int = 0
+    restored: int = 0
+
+
+def _config_dot_types(types: Types) -> Types:
+    return {f"config.{k}": v for k, v in types.items()}
+
+
+def _is_option(arg: str | None) -> bool:
+    return arg is not None and arg.startswith("-") and len(arg) > 1
+
+
+def _is_boolean_type(type_: tuple[str, tuple[str, ...]] | None) -> bool:
+    return type_ is not None and "Boolean" in type_[1]
+
+
+def _marker_prefix(args: list[str]) -> str:
+    """chooseMarkerPrefix(): a tag prefix no argument already uses."""
+    occupied = {m.group(1) for a in args if (m := _MARKER_PREFIX.match(a))}
+    salt = 0
+    while str(salt) in occupied:
+        salt += 1
+    return f"__pnpm_prefix_{salt}_"
+
+
+def _base_exploratory_types(t: _Tables) -> Types:
+    """buildBaseExploratoryTypes()."""
+    return {"filter": ("single", ("String",)), "help": _BOOL, "recursive": _BOOL, **_BOOTSTRAP_TYPES,
+            **t.universal, **t.types_for("add"), **t.types_for("install")}
+
+
+def _exploratory_shorthands(t: _Tables, command: Shorthands | None = None) -> Shorthands:
+    """buildExploratoryShorthands()."""
+    return {"r": ("--recursive",), **t.universal_shorthands, **(command or {})}
+
+
+def _extend_types(base: Types, t: _Tables, cmd: str) -> Types:
+    """extendExploratoryTypes(): a command's types merged in, a key the base already has kept
+    unless the two disagree on being Boolean, when it is Boolean."""
+    merged = dict(base)
+    for key, type_ in t.types_for(cmd).items():
+        if key in merged and _is_boolean_type(merged[key]) != _is_boolean_type(type_):
+            merged[key] = _BOOL
+        else:
+            merged.setdefault(key, type_)
+    return merged
+
+
+def _run_win(t: _Tables, argv: list[str], types: Types, command_shorthands: Shorthands | None = None) -> _Win:
+    full = {**types, **_config_dot_types(types)}
+    shorthands = _exploratory_shorthands(t, command_shorthands)
+    parsed, remain = parse_with(argv, full, shorthands, frozenset(t.escape_args))
+    return _Win(full, shorthands, dict(parsed), remain)
+
+
+def _strip_recursive(remain: list[str]) -> list[str]:
+    return remain[1:] if remain[:1] and remain[0] in _RECURSIVE_CMDS else remain
+
+
+def _resolved(t: _Tables, remain: list[str]) -> str | None:
+    """getResolvedCommand()'s command, or None."""
+    effective = _strip_recursive(remain)
+    return t.long_name(effective[0]) if effective else None
+
+
+def _candidate_win(t: _Tables, argv: list[str], candidate: _Candidate) -> _Win:
+    """runCandidateWin()."""
+    return _run_win(t, argv, _extend_types(_base_exploratory_types(t), t, candidate.cmd),
+                    t.shorthands_for(candidate.name) or t.shorthands_for(candidate.cmd))
+
+
+def _candidates(t: _Tables, tokens: list[str]) -> list[_Candidate]:
+    """collectCandidateCommands(): each command word once (never add or install), then the
+    fallback command when a word names none."""
+    out: list[_Candidate] = []
+    seen: set[str] = set()
+    unknown = False
+
+    def push(c: _Candidate) -> None:
+        if c.cmd in ("add", "install") or c.cmd in seen:
+            return
+        seen.add(c.cmd)
+        out.append(c)
+
+    for token in tokens:
+        cmd = t.long_name(token)
+        if cmd is None:
+            unknown = True
+        else:
+            push(_Candidate(token, cmd, False))
+    if unknown and t.fallback:
+        push(_Candidate(t.fallback, t.fallback, True))
+    return out
+
+
+def _before_separator(argv: list[str]) -> list[str]:
+    for i, arg in enumerate(argv):
+        if _OPTION_SEPARATOR.fullmatch(arg):
+            return argv[:i]
+    return argv
+
+
+def _explore(t: _Tables, argv: list[str]) -> _Win:
+    """selectExploratoryParse(): the base exploratory parse, or one retried with a command's
+    own types when the base finds no command (or an escaped one, to find its script)."""
+    base = _run_win(t, argv, _base_exploratory_types(t))
+    if not base.remain:
+        return base
+    cmd = _resolved(t, base.remain)
+    if cmd is not None:
+        if cmd not in _SPECIAL_CMDS_11:
+            return base
+        name = _strip_recursive(base.remain)[0]
+        candidate = _candidate_win(t, argv, _Candidate(name, cmd, False))
+        return candidate if _resolved(t, candidate.remain) == cmd else base
+    head = _before_separator(argv)
+    if not any(_is_option(a) for a in head):
+        return base
+    words = [a for a in head if not a.startswith("-") and a not in _RECURSIVE_CMDS]
+    for candidate in _candidates(t, words):
+        win = _candidate_win(t, argv, candidate)
+        resolved = _resolved(t, win.remain)
+        if resolved == candidate.cmd:
+            return win
+        if candidate.fallback and resolved is None and _strip_recursive(win.remain):
+            return win
+    return base
+
+
+def _recovery(t: _Tables, argv: list[str], win: _Win) -> _Recovery:
+    """createCommandTokenRecovery(): the head words to restore (the command, and `recursive`
+    before one)."""
+    remain = win.remain
+    if not remain:
+        count = 0
+    elif remain[0] in _RECURSIVE_CMDS and len(remain) > 1 and t.long_name(remain[1]):
+        count = 2
+    else:
+        count = 1
+    return _Recovery(remain[:count], t, list(argv), win)
+
+
+def _prefix_remain(s: _Session, end: int) -> int:
+    types, shorthands, escape = s.spec
+    return len(parse_with(s.filtered[:end], types, shorthands, escape)[1])
+
+
+def _consumable(args: list[str], index: int) -> bool:
+    """canBeConsumedByPrecedingOption()."""
+    if index <= 0:
+        return False
+    prev = args[index - 1]
+    return _is_option(prev) and not _OPTION_SEPARATOR.fullmatch(prev)
+
+
+def _attached(arg: str, token: str) -> bool:
+    """hasAttachedOptionValue()."""
+    return _is_option(arg) and "=" in arg and arg[arg.index("=") + 1:] == token
+
+
+def _synthesizable(s: _Session, token: str) -> bool:
+    """canSynthesizeToken(): an argument or a shorthand's expansion carries *token* as a value."""
+    _types, shorthands, _escape = s.spec
+    return (any(_attached(a, token) for a in s.filtered)
+            or any(part == token or _attached(part, token) for parts in shorthands.values() for part in parts))
+
+
+def _all_in_remain(s: _Session, token: str) -> bool:
+    if _synthesizable(s, token):
+        return False
+    return s.remain.count(token) == s.filtered.count(token)
+
+
+def _insert_if_consumed(s: _Session, token: str, filtered_index: int) -> None:
+    before = _prefix_remain(s, filtered_index)
+    if _prefix_remain(s, filtered_index + 1) == before:
+        s.remain.insert(before + s.restored, token)
+        s.restored += 1
+
+
+def _restore_command_tokens(s: _Session) -> None:
+    """restoreConsumedCommandTokens(): put back each command word the command pass's options
+    took as a value, at its place among the positionals."""
+    tokens = s.recovery.tokens
+    for rank, token in enumerate(tokens):
+        occurrences = [i for i in range(s.min_index, len(s.input_argv)) if s.input_argv[i] == token]
+        if not occurrences:
+            continue
+        if len(occurrences) == 1:
+            idx = occurrences[0]
+            s.min_index = idx + 1
+            fi = s.index_map[idx]
+            if not _consumable(s.filtered, fi) or _all_in_remain(s, token):
+                continue
+            _insert_if_consumed(s, token, fi)
+            continue
+        follows = any(_consumable(s.filtered, s.index_map[i]) for i in occurrences)
+        if rank + 1 >= len(tokens) and (not follows or _all_in_remain(s, token)):
+            continue
+        idx = s.recovery.locate(rank)
+        if idx < s.min_index or s.input_argv[idx] != token:
+            continue
+        s.min_index = idx + 1
+        fi = s.index_map[idx]
+        if _consumable(s.filtered, fi):
+            _insert_if_consumed(s, token, fi)
+
+
+def _strip_prefixes(t: _Tables, argv: list[str]) -> list[str] | None:
+    """The wrapper's stripPreCommandPrefixes(): *argv* without its leading `pm` and
+    `with current` (each found among the leading positionals, `recursive` allowed before
+    them); None for a `with current` with nothing after it."""
+    if "pm" not in argv and "with" not in argv:
+        return list(argv)
+    positionals = _prefix_positionals(t, argv)
+    pm: int | None = None
+    with_current: tuple[int, int] | None = None
+    recursive_seen = False
+    cursor = 0
+    while cursor < len(positionals):
+        index = positionals[cursor]
+        if index is None:
+            break
+        word = argv[index]
+        if pm is None and word == "pm":
+            pm = index
+            cursor += 1
+        elif with_current is None and word == "with":
+            nxt = positionals[cursor + 1] if cursor + 1 < len(positionals) else None
+            if nxt is None or argv[nxt] != "current":
+                break
+            with_current = (index, nxt)
+            cursor += 2
+        elif not recursive_seen and word in _RECURSIVE_CMDS and cursor + 1 < len(positionals):
+            recursive_seen = True
+            cursor += 1
+        else:
+            break
+    removed = {i for i in (pm, *(with_current or ())) if i is not None}
+    if with_current is not None and not any(i > with_current[1] and i not in removed for i in range(len(argv))):
+        return None
+    return [a for i, a in enumerate(argv) if i not in removed]
+
+
+def _prefix_positionals(t: _Tables, argv: list[str]) -> list[int | None]:
+    """extractRemainingPositionals(): for each positional before `--`, the index of a prefix
+    word, or None for any other."""
+    head = _before_separator(argv)
+    if not any(_is_option(a) for a in head):
+        return [i if a in _PREFIX_WORDS else None for i, a in enumerate(head)]
+    prefix = _marker_prefix(head)
+    tags: dict[str, int] = {}
+    tagged: list[str] = []
+    for idx, arg in enumerate(head):
+        if arg in _PREFIX_WORDS:
+            tag = f"{prefix}{idx}__"
+            tags[tag] = idx
+            tagged.append(tag)
+        else:
+            tagged.append(arg)
+    base = _base_exploratory_types(t)
+    remain = parse_with(tagged, {**base, **_config_dot_types(base)}, _exploratory_shorthands(t))[1]
+    remain = _unblocked_scan(t, remain, tagged, tags, base)
+    return [tags.get(tok) for tok in remain]
+
+
+def _unblocked_scan(t: _Tables, remain: list[str], tagged: list[str], tags: dict[str, int],
+                    base: Types) -> list[str]:
+    """retryScanIfPrefixBlocked(): when a word that names no command comes before a prefix
+    word, the scan retried with each command named after that prefix word."""
+    first = next((i for i, tok in enumerate(remain) if tok not in tags), -1)
+    if first < 0 or t.long_name(remain[first]) is not None:
+        return remain
+    tail = remain[first + 1:]
+    blocked_at = next((i for i, tok in enumerate(tail) if tok in tags), -1)
+    if blocked_at < 0:
+        return remain
+    blocked = tail[blocked_at]
+    for candidate in _candidates(t, [tok for tok in tail[blocked_at + 1:] if tok not in tags]):
+        extended = _extend_types(base, t, candidate.cmd)
+        shorthands = _exploratory_shorthands(t, t.shorthands_for(candidate.name) or t.shorthands_for(candidate.cmd))
+        retry = parse_with(tagged, {**extended, **_config_dot_types(extended)}, shorthands)[1]
+        first_retry = next((i for i, tok in enumerate(retry) if tok not in tags), -1)
+        if first_retry <= 0 or blocked not in retry or retry.index(blocked) > first_retry:
+            continue
+        resolved = t.long_name(retry[first_retry])
+        if resolved == candidate.cmd or (candidate.fallback and resolved is None):
+            return retry
+    return remain
 
 
 _URL_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://[^/\s]")
@@ -290,15 +708,18 @@ _JSONABLE = {"true": True, "false": False, "null": None}
 
 
 def _clean(options: dict[str, object], types: Types) -> list[str]:
-    """nopt's clean() for the values package-alert reads: every string is trimmed; a
-    value no type accepts is dropped; a path is resolved against the cwd; and a key
-    with no type takes nopt's default types, so "true"/"false"/"null" become JSON.
-    Returns the keys it dropped."""
+    """nopt's clean() for the values package-alert reads: every string is trimmed, and
+    "null"/"true"/"false" become JSON where the type allows it; `false` is null for a
+    nullable non-Boolean key; a value no type accepts is dropped; a path is resolved
+    against the cwd; and a key with no type takes nopt's default types, so
+    "true"/"false"/"null" become JSON, in an array too. Returns the keys it dropped."""
     dropped: list[str] = []
     for key, value in list(options.items()):
         kind, names = types.get(key, (None, ()))
         if kind is None:
-            if isinstance(value, str):
+            if isinstance(value, list):
+                options[key] = [_JSONABLE.get(v.strip(), v.strip()) if isinstance(v, str) else v for v in value]
+            elif isinstance(value, str):
                 options[key] = _JSONABLE.get(value.strip(), value.strip())
             continue
         candidates = [n for n in names if n != "Array"] or ["String"]
@@ -307,6 +728,10 @@ def _clean(options: dict[str, object], types: Types) -> list[str]:
         for v in values:
             if isinstance(v, str):
                 v = v.strip()
+                if (v == "null" and "null" in names) or (v in ("true", "false") and "Boolean" in names):
+                    v = _JSONABLE[v]
+            if v is False and "null" in names and "Boolean" not in names:
+                v = None  # nopt lets `--no-<key>` (or a `false`) unset a nullable key
             for name in candidates:
                 ok, stored = _valid(v, name)
                 if ok:

@@ -15,5 +15,5 @@ npm error Fix the upstream dependency conflict, or retry this command with --for
 npm error
 npm error
 npm error For a full report see:
-npm error <npm-cache>/_logs/2026-11-15T09_13_28_894Z-eresolve-report.txt
-npm error A complete log of this run can be found in: <npm-cache>/_logs/2026-11-15T09_13_28_894Z-debug-0.log
+npm error <npm-cache>/_logs/2026-12-07T06_43_10_428Z-eresolve-report.txt
+npm error A complete log of this run can be found in: <npm-cache>/_logs/2026-12-07T06_43_10_428Z-debug-0.log

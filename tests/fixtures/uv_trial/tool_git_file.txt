@@ -1,8 +1,8 @@
-# uv 0.13.8 rc=0
+# uv 0.13.13 rc=0
 Using Python 3.12.13 environment at: gtool-empty
    Updating file:///home/user/src/gtool (main)
     Updated file:///home/user/src/gtool (83b1b0a75ae25d2a3472d18e09beeae66e48834d)
-Resolved 2 packages in 172ms
+Resolved 2 packages in 299ms
 Would download 2 packages
 Would install 2 packages
  + gtool @ git+file:///home/user/src/gtool@83b1b0a75ae25d2a3472d18e09beeae66e48834d

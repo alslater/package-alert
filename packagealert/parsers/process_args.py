@@ -239,7 +239,7 @@ _PIP_INSTALL_LONG_OPTIONS_BY_VERSION: tuple[frozenset[str], ...] = (
     }),
 )
 # Flags that consume the next argument as their value for `uv add` / `uv remove`.
-# Audited against: uv 0.13.8 `uv add --help` / `uv remove --help`, plus the
+# Audited against: uv 0.13.13 `uv add --help` / `uv remove --help`, plus the
 # hidden names probed from uv's CLI source.
 _UV_PROJECT_VALUE_FLAGS = frozenset({
     # Python selector
@@ -287,7 +287,7 @@ _UV_PROJECT_VALUE_FLAGS = frozenset({
 })
 
 # Flags that consume the next argument as their value for `uv tool install/upgrade`.
-# Audited against: uv 0.13.8 `uv tool install --help` / `uv tool upgrade --help`,
+# Audited against: uv 0.13.13 `uv tool install --help` / `uv tool upgrade --help`,
 # plus the hidden names probed from uv's CLI source.
 _UV_TOOL_VALUE_FLAGS = frozenset({
     # Python selector
@@ -1133,7 +1133,7 @@ def _uv_targets_system_python(rest: list[str]) -> bool:
 # Options that consume the next argument for `uv pip install` — uv's own set,
 # not pip's: `_PIP_VALUE_FLAGS` lacked 35 of these (`--resolution`,
 # `--torch-backend`, the global `--directory`/`--color`, …), so their values
-# were read as package names. Audited against: uv 0.13.8
+# were read as package names. Audited against: uv 0.13.13
 # `uv pip install --help`.
 _UV_PIP_INSTALL_VALUE_FLAGS = frozenset({
     "--allow-insecure-host", "--build-constraints", "--cache-dir", "--cert",
@@ -1159,7 +1159,7 @@ _UV_PIP_INSTALL_VALUE_FLAGS = frozenset({
 # any other (`--index-u` is pip's prefix of --index-url, not a uv option). The
 # names in its --help, plus every long name in uv's CLI source (crates/uv-cli/src)
 # that `uv pip install --<name> --help` does not report as an unexpected
-# argument. Audited against: uv 0.13.8.
+# argument. Audited against: uv 0.13.13.
 _UV_PIP_INSTALL_LONG_OPTIONS = frozenset({
     "--all-extras", "--allow-insecure-host", "--allow-python-downloads",
     "--break-system-packages", "--build", "--build-constraint",
@@ -1197,7 +1197,7 @@ _UV_PIP_INSTALL_LONG_OPTIONS = frozenset({
 # The short options each installer accepts; any other is refused. pip's come from each
 # supported version's install parser, merged (identical in pip 24.0, 25.3, 26.1.2, 26.2.2;
 # 26.3 drops -V, which the older ones still accept); uv's
-# from probing every letter as `uv pip install -<letter> --help` (uv 0.13.8).
+# from probing every letter as `uv pip install -<letter> --help` (uv 0.13.13).
 _PIP_INSTALL_SHORT_OPTIONS = frozenset({
     "-C", "-I", "-U", "-V", "-c", "-e", "-f", "-h", "-i", "-q", "-r", "-t", "-v"})
 _UV_PIP_INSTALL_SHORT_OPTIONS = frozenset({
@@ -1209,7 +1209,7 @@ _UV_PIP_REQUIREMENT_FLAGS = frozenset({"-r", "--requirement", "--requirements"})
 # uv's global options that consume the next argument. uv accepts global options
 # BEFORE the subcommand (`uv -q add requests`, `uv --directory backend sync`),
 # so the subcommand is the first argument that is neither one of these, nor its
-# value, nor a boolean flag. Audited against: uv 0.13.8 `uv --help`.
+# value, nor a boolean flag. Audited against: uv 0.13.13 `uv --help`.
 _UV_GLOBAL_VALUE_FLAGS = frozenset({
     "--cache-dir",
     "--color",
@@ -1369,7 +1369,7 @@ def _parse_uv_subcommand(venv_exe: str, args: list[str]) -> ParsedInstall | None
         rest = args[2:]
         req_files: list[str] = []
         skip_value_for: str | None = None
-        # Audited against: uv 0.13.8 `uv pip sync --help`.
+        # Audited against: uv 0.13.13 `uv pip sync --help`.
         _UV_PIP_SYNC_VALUE_FLAGS = frozenset({
             "-c", "--constraints", "-b", "--build-constraints",
             "--extra", "--group", "--cert", "--target", "-t",
@@ -1526,7 +1526,7 @@ def _parse_uv_subcommand(venv_exe: str, args: list[str]) -> ParsedInstall | None
 # judged against all of them. An ambiguous prefix is left alone — both parsers
 # reject it (`pip install --requirem`: "ambiguous option"). uv, composer, pnpm
 # and yarn reject unknown prefixes outright. Audited against: pip 25.3,
-# pipenv 2026.11.0, pipx 1.18.16 (option columns of each `--help`).
+# pipenv 2026.12.6, pipx 1.19.3 (option columns of each `--help`, and the argparse oracles).
 _PIPENV_GLOBAL_LONG_OPTIONS = frozenset({
     "--bare", "--clear", "--envs", "--help", "--man", "--no-site-packages",
     "--py", "--pypi-mirror", "--python", "--quiet", "--rm",
@@ -1780,7 +1780,7 @@ def _xdg_dir(env: Mapping[str, str], name: str) -> Path | None:
 def _uv_tool_dir_chosen(env: Mapping[str, str] | None = None, cwd: Path | None = None,
                         ) -> tuple[Path, str | None]:
     """(uv's tool directory, the variable that chose it, None for the default), exactly as uv
-    resolves it (uv-tool's InstalledTools::from_settings at 0.13.8): $UV_TOOL_DIR, made
+    resolves it (uv-tool's InstalledTools::from_settings at 0.13.13): $UV_TOOL_DIR, made
     absolute against uv's working directory (*cwd*, default this process's; ``uv --directory``
     moves it, ``--project`` does not) with ``~`` and ``..`` left as written; else
     $XDG_DATA_HOME/uv/tools; else ~/.local/share/uv/tools."""
@@ -1807,7 +1807,7 @@ def _uv_tool_dir(env: Mapping[str, str] | None = None, cwd: Path | None = None) 
 
 def _uv_tool_bin_dir(env: Mapping[str, str] | None = None, cwd: Path | None = None) -> Path:
     """The directory uv links tool executables into, as uv resolves it (uv-dirs'
-    user_executable_directory at 0.13.8): $UV_TOOL_BIN_DIR (relative to uv's working
+    user_executable_directory at 0.13.13): $UV_TOOL_BIN_DIR (relative to uv's working
     directory, *cwd*, as for _uv_tool_dir_chosen()); else $XDG_BIN_HOME; else
     $XDG_DATA_HOME/../bin; else ~/.local/bin. Bounded by _home_tool_dir()."""
     env = os.environ if env is None else env
@@ -1823,7 +1823,7 @@ def _uv_tool_bin_dir(env: Mapping[str, str] | None = None, cwd: Path | None = No
 
 def _uv_state_dir(env: Mapping[str, str] | None = None) -> Path:
     """uv's state directory (its managed Pythons, tools and credentials by default), as uv
-    resolves it (uv-dirs' user_state_dir at 0.13.8): $XDG_DATA_HOME/uv, else
+    resolves it (uv-dirs' user_state_dir at 0.13.13): $XDG_DATA_HOME/uv, else
     ~/.local/share/uv. Bounded by _home_tool_dir(); read-only, its credential store is
     hidden by the Python plugin."""
     env = os.environ if env is None else env
@@ -2732,7 +2732,7 @@ def _parse_pipx_command(exe: str, args: list[str]) -> ParsedInstall | None:
 # Composer options that consume the next argument when given as `--opt VALUE`
 # (they are shown as `--opt=VALUE`; Symfony Console accepts both, and also an
 # attached short value such as `-dsub`). `-d`/`--working-dir` is the only one
-# composer accepts before the subcommand. Audited against: Composer 2.11.2
+# composer accepts before the subcommand. Audited against: Composer 2.11.3
 # `composer --help` / `composer require --help` / `install --help` /
 # `update --help`.
 _COMPOSER_VALUE_FLAGS = frozenset({
@@ -2744,7 +2744,7 @@ _COMPOSER_VALUE_FLAGS = frozenset({
 
 # Options with an OPTIONAL value (`--opt[=VALUE]` in composer's help): Symfony
 # Console consumes the next argument for these when it does not start with `-`
-# (the composer oracle confirms it). Audited against: Composer 2.11.2.
+# (the composer oracle confirms it). Audited against: Composer 2.11.3.
 _COMPOSER_OPTIONAL_VALUE_FLAGS = frozenset({"--bump-after-update"})
 
 
@@ -2774,7 +2774,7 @@ def parse_composer_args(argv: list[str]) -> ParsedInstall | None:
 
 # Every spelling composer resolves to an install-family command (names, aliases,
 # unique abbreviations), from Symfony's Application::find(). GENERATED against
-# Composer 2.11.2 by tests/fixtures/argv_oracles/generate_composer_commands.php.
+# Composer 2.11.3 by tests/fixtures/argv_oracles/generate_composer_commands.php.
 _COMPOSER_COMMANDS: dict[str, str] = {
     "g": "global",
     "gl": "global",
@@ -2863,7 +2863,7 @@ def _parse_composer_subcommand(args: list[str]) -> ParsedInstall | None:
 # (`--pypi-mirror`, `--python`) or after it. `-e`/`--editable` and
 # `-r`/`--requirements` are listed too, so their values are never mistaken for
 # package names — parse_pipenv_args() then reads both back explicitly, since
-# each names something that IS installed. Audited against: pipenv 2026.11.0
+# each names something that IS installed. Audited against: pipenv 2026.12.6
 # `pipenv --help` / `pipenv install --help` / `sync --help` / `update --help`.
 _PIPENV_VALUE_FLAGS = frozenset({
     "--pypi-mirror", "--python",
@@ -3222,18 +3222,16 @@ def _pnpm_registries(o: dict[str, object], dropped: list[str], *, force_public: 
     taken as written. Anything less certain counts as the public registry, so the
     package is looked up: another spelling of the name (`Registry`, `registry!` —
     pnpm's config reader camel-cases names, by rules that keep some punctuation), a
-    value that is not a plain URL, or one nopt's validator dropped (pnpm canonicalises
+    value that is not a plain URL (a null one included), or one nopt's validator dropped (pnpm canonicalises
     URLs with a parser that differs by version, and may keep it)."""
     found: dict[str, str] = {}
     for key, value in o.items():
         scoped = key.startswith("@") and key.endswith(":registry")
         if not scoped and _loose_key(key) != "registry":
             continue
-        if not isinstance(value, str) or not value:
-            continue
         exact = scoped or key == "registry"
         found[key if scoped else "registry"] = (
-            value if exact and _STRICT_URL_RE.match(value) else _PUBLIC_NPM_REGISTRY)
+            value if exact and isinstance(value, str) and _STRICT_URL_RE.match(value) else _PUBLIC_NPM_REGISTRY)
     for key in dropped:
         # A dropped value overrides any surviving one: a `--config.<key>=` override
         # our validator rejects may be one pnpm canonicalises and applies.
