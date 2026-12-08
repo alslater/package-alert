@@ -199,6 +199,19 @@ def _corpus(tables: dict) -> list[list[str]]:
         ["add", "x", "--stor", "cache", "--config.Registry=https://registry.npmjs.org/"],
         # validatePath stringifies false: --no-prefix is the directory "false".
         ["--no-prefix", "install", "--stor", "cache"], ["--no-dir", "install"],
+        # A nullable key: `false`, `null` and `--no-<key>` unset it (nopt's clean()).
+        ["--registry", "false", "install"], ["add", "x", "--registry=null"], ["add", "x", "--no-registry"],
+        # An untyped key given twice is an array, each element cleaned.
+        ["update", "x", "--config.global=true", "--config.global=true"],
+        # pnpm refuses --workspace-root in a global scope (11.29+ reads the config.* overrides too).
+        ["-w", "--global", "install"], ["install", "--workspace-root", "--config.global=true"],
+        ["install", "-w", "--config.location=global"], ["add", "x", "-w", "--config.global=false", "-g"],
+        # pnpm 11.28.13+: a command word an option swallowed, prefixes after `recursive`
+        # or an unknown word, and a missing command after `with current`.
+        ["--dir", "install", "evilpkg"], ["--filter", "add", "evilpkg"], ["--depth", "1", "pm", "update", "evilpkg"],
+        ["recursive", "pm", "add", "evilpkg"], ["-r", "with", "current", "add", "evilpkg"],
+        ["foo", "pm", "add", "evilpkg"], ["--loglevel", "pm", "add", "evilpkg"], ["with", "current"], ["pm"],
+        ["--depth", "1", "--", "update", "evilpkg"], ["--depth", "1", "run", "install"],
     ]
     # An escaped command's name after the command: from there on everything is a positional
     # (pnpm 8-10 always; pnpm 11 only when the command itself is one of them).

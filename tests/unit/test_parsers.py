@@ -4054,6 +4054,11 @@ class TestPnpmAudit:
         # A host pnpm's URL parser canonicalises is not taken as written.
         ["pnpm", "add", "lodash", "--stor", "cache", "--registry=https://%72egistry.npmjs.org/"],
         ["pnpm", "add", "lodash", "--stor", "cache", "--registry=https:\\\\registry.npmjs.org\\"],
+        # nopt's clean() makes a nullable key null for `false`, `null` and --no-<key>;
+        # which registry pnpm then uses is not certain, so it counts as public.
+        ["pnpm", "add", "lodash", "--stor", "cache", "--registry", "false"],
+        ["pnpm", "add", "lodash", "--stor", "cache", "--registry=null"],
+        ["pnpm", "add", "lodash", "--stor", "cache", "--no-registry"],
     ])
     def test_pnpm_8_to_11_registry_spellings_count(self, argv, tmp_path, monkeypatch):
         # pnpm 12 refuses --stor, so only pnpm 8-11 read these.

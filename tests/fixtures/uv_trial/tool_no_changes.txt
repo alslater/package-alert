@@ -1,5 +1,5 @@
-# uv 0.13.8 rc=0
+# uv 0.13.13 rc=0
 Using Python 3.13.13 environment at: .
-Resolved 2 packages in 286ms
-Checked 2 packages in 0.04ms
+Resolved 2 packages in 143ms
+Checked 2 packages in 0.05ms
 Would make no changes
