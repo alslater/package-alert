@@ -206,6 +206,9 @@ def test_read_metadata_rejects_unknown_version_and_missing_pip_args() -> None:
     with pytest.raises(MetadataError):
         _read(doc)
     assert _read(_meta(_pkg("a", "a"), pipx_metadata_version="0.12")).version == "0.12"
+    # pipx 1.19.3's 0.13 is read for what a rebuild builds from, not yet for a fix (#158).
+    with pytest.raises(MetadataError, match="unsupported pipx metadata version 0.13"):
+        _read(_meta(_pkg("a", "a"), pipx_metadata_version="0.13"))
 
 
 @pytest.mark.parametrize("name", ["-r", "a b", "a\nb", "", "a==1"])
@@ -1153,11 +1156,31 @@ async def test_the_trial_binds_only_the_apps_lock_file_and_never_its_venv(
     venvs = pipx_home / ".local" / "pipx" / "venvs"
     meta = read_metadata((venvs / "httpie" / "pipx_metadata.json").read_text())
     seen = await _trial_sandbox(monkeypatch, lambda w: trial_argv("httpie", meta, [], workdir=w), pipx_home)
-    lock = venvs / ".httpie.lock"
-    assert seen["write_files"] == [lock] and lock.is_file(), "pipx opens the app's lock read-write"
+    lock, shared_lock = venvs / ".httpie.lock", venvs.parent / ".shared.lock"
+    assert seen["write_files"] == [lock, shared_lock], "pipx opens these locks read-write"
+    assert lock.is_file() and shared_lock.is_file()
     assert seen["write_dirs"] == [seen["cwd"]]
     for d in seen["write_dirs"]:
         assert not (venvs / "httpie").is_relative_to(d) and not d.is_relative_to(venvs)
+
+
+@pytest.mark.skipif(not Path("/usr/bin/python3").exists() or Path("/usr/bin/python3").lstat().st_uid != 0,
+                    reason="needs a root-owned /usr/bin/python3")
+async def test_the_trial_of_an_app_on_a_root_owned_python_runs_as_the_overflow_uid(
+        pipx_home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """As pa run does (#157): pipx 1.19.3 refuses the interpreter otherwise."""
+    import os
+    import stat
+
+    venvs = pipx_home / ".local" / "pipx" / "venvs"
+    (venvs / "httpie" / "bin" / "python").symlink_to("/usr/bin/python3")
+    top = pipx_home.parent
+    for p in [top, *top.rglob("*")]:
+        if not p.is_symlink() and p.lstat().st_uid == os.geteuid():
+            p.chmod(stat.S_IMODE(p.lstat().st_mode) & ~(stat.S_IWGRP | stat.S_IWOTH))
+    meta = read_metadata((venvs / "httpie" / "pipx_metadata.json").read_text())
+    seen = await _trial_sandbox(monkeypatch, lambda w: trial_argv("httpie", meta, [], workdir=w), pipx_home)
+    assert seen["identity"] is not None
 
 
 async def test_a_hard_linked_lock_file_is_refused(pipx_home: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -3,9 +3,11 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import enum
+import errno
 import logging
 import os
 import re
+import secrets
 import shlex
 import shutil
 import stat
@@ -18,7 +20,7 @@ from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, S
 from dataclasses import dataclass, field
 from dataclasses import replace as dataclass_replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from rich.console import Console
 from rich.text import Text
@@ -51,11 +53,17 @@ from packagealert.parsers.process_args import (
     resolve_lockfile_dir,
 )
 from packagealert.safe_output import harden, make_console, redacted
-from packagealert.sandbox import cwd_repository, dir_backup, isolation
+from packagealert.sandbox import cwd_repository, dir_backup, isolation, ownership
 from packagealert.sandbox.backend import InstallSnapshot, SandboxBackend
 from packagealert.sandbox.backends.registry import build_backend
+from packagealert.sandbox.bwrap import (
+    OverflowIdentity,
+    build_cmd,
+    created_dirs,
+    overflow_identity,
+    root_layout,
+)
 from packagealert.sandbox.bwrap import available as bwrap_available
-from packagealert.sandbox.bwrap import build_cmd
 from packagealert.sandbox.hidden import HiddenPathsError, hidden_home_paths
 from packagealert.storage.db import (
     get_cooldown_cleared_at,
@@ -135,6 +143,18 @@ class _Context:
     unscanned: list[Path] = field(default_factory=list)
     # Single files bound writable in place (SandboxTargets.write_files)
     write_files: list[Path] = field(default_factory=list)
+    # Single files saved before the run and put back on rollback (SandboxTargets.rollback_files)
+    rollback_files: list[Path] = field(default_factory=list)
+    # Paths the command checks the owners of, and whether others it may check could not be listed
+    # (SandboxTargets.owner_checked and owner_checks_incomplete)
+    owner_checked: list[Path] = field(default_factory=list)
+    owner_checks_incomplete: bool = False
+    # Paths it checks the owners of only in some runs (SandboxTargets.owner_checked_fallbacks)
+    owner_checked_fallbacks: list[Path] = field(default_factory=list)
+    # Directories holding only the run's transient entries, and those it may leave
+    # (SandboxTargets.transient_dirs and transient_keep)
+    transient_dirs: list[Path] = field(default_factory=list)
+    transient_keep: list[Path] = field(default_factory=list)
     # Where the command effectively runs and discovers its project, when the
     # invocation moves either away from cwd (uv's `--directory`/`--project`);
     # both are cwd otherwise. Used for what the command READS — requirement
@@ -186,6 +206,8 @@ class _Assembly:
     # What git follows to find and configure the working directory's repository, when it is
     # writable: bound read-only (its ends) and compared after the run (cwd_repository).
     working: cwd_repository.WorkingRepository | None = None
+    # Bound writable before write_dirs, their entries read-only (build_cmd()'s transient_dirs)
+    transient_dirs: list[Path] = field(default_factory=list)
 
 
 @dataclass
@@ -320,8 +342,12 @@ class SandboxRunner:
                     b.keep = True
                     self._console.print(f"Backup of {b.target} kept in {b.copy / 'tree'}", style="yellow",
                                         markup=False)
+                # What the command left of its records stands, unless the install was rolled back.
+                state.keep_records = not state.rolled_back
             raise
         finally:
+            _settle_transient(state.transient, state.left_records, state.keep_records, self._console)
+            state.locks.close()
             for b in state.backups:
                 if not b.keep:
                     dir_backup.discard(b)
@@ -522,6 +548,24 @@ class SandboxRunner:
 
         _resolve_targets(ctx, self._console)
 
+        # pipx's lock for the app (beside its record) is held by pa from before the app is
+        # snapshotted until its record is carried over, so no other pipx command changes either
+        # meanwhile, and neither a rollback nor the record undoes what one did before; the command
+        # gets a lock file of its own in the private directory (_stage_transient()).
+        try:
+            record_locks = _create_write_files(_record_locks(ctx.write_files, ctx.transient_dirs))
+            state.locks.enter_context(_locked(record_locks, self._console))
+            if record_locks:
+                # Another pipx command for the app may have finished while pa waited (a reinstall
+                # on another Python moves its site-packages), so the targets are found again.
+                ctx = _Context(argv=argv, parsed=parsed, cwd=cwd)
+                _resolve_targets(ctx)
+                if _create_write_files(_record_locks(ctx.write_files, ctx.transient_dirs)) != record_locks:
+                    raise CapturedRunError("the app's lock moved while pa waited for it")
+        except (CapturedRunError, OSError, InvalidInvocationDirectory) as exc:
+            self._console.print(f"✗ Cannot lock pipx's lock for the app: {exc}", style="bold red", markup=False)
+            return 1
+
         targets_label = ", ".join(str(t) for t in ctx.scan_targets) or "none detected"
         self._console.print(f"[dim]Scan targets: {targets_label}[/dim]")
         network_label = "allowed" if allow_network else "blocked"
@@ -552,6 +596,13 @@ class SandboxRunner:
                     self._console.print(f"✗ Cannot snapshot rollback target {_t}: {exc}", style="bold red", markup=False)
                     self._console.print("Aborting — rollback cannot be guaranteed without a snapshot.", style="dim")
                     return 1
+        for _f in ctx.rollback_files:
+            try:
+                state.files[_f] = _record_state(_f)
+            except OSError as exc:
+                self._console.print(f"✗ Cannot save rollback target {_f}: {exc}", style="bold red", markup=False)
+                self._console.print("Aborting — rollback cannot be guaranteed without a copy.", style="dim")
+                return 1
         if ctx.unsafe_backup_dirs:
             self._console.print(f"✗ Cannot back up {ctx.unsafe_backup_dirs[0]}: not a path the sandbox may write.",
                                 style="bold red", markup=False)
@@ -600,10 +651,24 @@ class SandboxRunner:
             return 1
         if asm is None:
             return 1
+        try:
+            transient, transient_ro = _transient_entries(ctx.transient_dirs, ctx.transient_keep,
+                                                         [*asm.write_dirs, *ctx.write_files])
+        except CapturedRunError as exc:
+            _cleanup_writable_binds(asm.writable_binds)
+            self._console.print(f"✗ {exc}", style="bold red", markup=False)
+            return 1
+        asm.transient_dirs = list(transient)
+        asm.ro_over_write += transient_ro
+        if (why := _concealed_by_sandbox(ctx, asm, ctx.write_files)) is not None:
+            _cleanup_writable_binds(asm.writable_binds)
+            self._console.print(f"✗ {why}", style="bold red", markup=False)
+            return 1
         if backups:
             # The final writable set: nothing the command can write may hold a backup.
             dests = [p for pair in asm.writable_binds for p in pair]
-            if (w := dir_backup.overlap(dir_backup.BACKUP_ROOT, [cwd, *asm.write_dirs, *dests])) is not None:
+            if (w := dir_backup.overlap(dir_backup.BACKUP_ROOT,
+                                        [cwd, *asm.write_dirs, *asm.transient_dirs, *dests])) is not None:
                 _cleanup_writable_binds(asm.writable_binds)
                 self._console.print(f"✗ {dir_backup.overlap_message(dir_backup.BACKUP_ROOT, w)}",
                                     style="bold red", markup=False)
@@ -612,7 +677,7 @@ class SandboxRunner:
                 # The links to check after a rollback, judged against everything the command can
                 # now write (the checkouts and binds the assembly added included).
                 for b in backups:
-                    dir_backup.track(b, [cwd, *asm.write_dirs, *dests, *ctx.write_files])
+                    dir_backup.track(b, [cwd, *asm.write_dirs, *asm.transient_dirs, *dests, *ctx.write_files])
             except OSError as exc:
                 _cleanup_writable_binds(asm.writable_binds)
                 self._console.print(f"✗ Cannot check the links in a backed-up directory ({exc}); refusing to run.",
@@ -632,7 +697,8 @@ class SandboxRunner:
             return 1
         # What a rollback may write below, as it is now: every snapshot root, backup target and
         # directory the command may write (a later snapshot root lies under one of these).
-        state.guard.record(*_rollback_roots(snapshots), *(b.target for b in backups), *ctx.stable_dirs, cwd, *asm.write_dirs)
+        state.guard.record(*_rollback_roots(snapshots), *(b.target for b in backups), *ctx.stable_dirs, cwd,
+                           *asm.write_dirs, *asm.transient_dirs, *state.files)
         state.guard.pin(cwd)
         try:
             # Checked and bound in two steps; see _create_write_files() for that window.
@@ -653,35 +719,70 @@ class SandboxRunner:
             if working_changed and asm.working is not None:
                 self._report_working_repository(cwd_repository.quarantine(asm.working, working_changed))
             self._console.print("Rolling back the install.", style="bold red", markup=False)
+            state.rolled_back = True
             _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console, root_before=lock_root)
-            _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard)
+            _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard, state.files)
             return True
 
-        state.started = True
         try:
-            result = subprocess.run(build_cmd(  # noqa: ASYNC221 — single-shot CLI command, this blocking call is the program's main work
-                asm.argv, asm.write_dirs,
-                allow_network=allow_network,
-                env=asm.env,
-                home_ro_dirs=asm.home_ro,
-                extra_tmpfs=asm.extra_tmpfs,
-                post_ro_tmpfs=_post_ro_tmpfs_dirs(asm.home_ro),
-                writable_binds=asm.writable_binds,
-                hidden_paths=asm.hidden,
-                ro_over_write=asm.ro_over_write,
-                write_files=write_files,
-            ), check=False)
+            staged = _stage_transient(transient, ctx.transient_keep,
+                                      [cwd, *asm.write_dirs, *write_files,
+                                       *(p for pair in asm.writable_binds for p in pair)], record_locks)
+        except CapturedRunError as exc:
+            _cleanup_writable_binds(asm.writable_binds)
+            self._console.print(f"✗ {exc}", style="bold red", markup=False)
+            return 1
+        state.transient = staged
+        state.started = True
+
+        def roll_back_left(left: list[Path]) -> None:
+            """Roll the install back for entries the command left where it only keeps a record."""
+            self._console.print(
+                f"✗ The command changed {', '.join(map(str, left))}, where it only keeps a record of its own "
+                "while it runs; undone. Rolling back.", style="bold red", markup=False)
+            state.rolled_back = True
+            _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console, root_before=lock_root)
+            _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard, state.files)
+
+        left: list[Path] = []
+        interrupted = False
+        try:
+            with _sandbox_identity(ctx, asm) as identity:
+                result = subprocess.run(build_cmd(  # noqa: ASYNC221 — single-shot CLI command, this blocking call is the program's main work
+                    asm.argv, asm.write_dirs,
+                    allow_network=allow_network,
+                    env=asm.env,
+                    home_ro_dirs=asm.home_ro,
+                    extra_tmpfs=asm.extra_tmpfs,
+                    post_ro_tmpfs=_post_ro_tmpfs_dirs(asm.home_ro),
+                    writable_binds=asm.writable_binds,
+                    hidden_paths=asm.hidden,
+                    ro_over_write=asm.ro_over_write,
+                    write_files=[w for w in write_files if w not in record_locks],
+                    identity=identity,
+                    transient_dirs=[(t.private, t.real) for t in staged],
+                ), check=False)
         except BaseException:
-            # Interrupted (Ctrl-C) while the command ran: subprocess.run() has killed bwrap, and
-            # with it everything in the sandbox (--unshare-pid, --die-with-parent). A repository
-            # it planted is still moved aside before the interruption goes on.
-            roll_back_planted()
+            interrupted = True
             raise
         finally:
             _cleanup_writable_binds(asm.writable_binds)
+            left, state.left_records = _inspect_transient(staged, self._console)
+            if interrupted:
+                # Interrupted (Ctrl-C) while the command ran: subprocess.run() has killed bwrap,
+                # and with it everything in the sandbox (--unshare-pid, --die-with-parent). A
+                # repository it planted is still moved aside, and what it left where it only keeps
+                # a record still rolls the install back, before the interruption goes on; otherwise
+                # what it did stands, its record included.
+                state.rolled_back = roll_back_planted()
+                if left and not state.rolled_back:
+                    roll_back_left(left)
         print()
 
         if roll_back_planted():
+            return 1
+        if left:
+            roll_back_left(left)
             return 1
 
         for p, before in stable_before.items():
@@ -689,8 +790,9 @@ class SandboxRunner:
                 self._console.print(
                     f"✗ {p} is not the directory it was before the run (replaced, possibly with a link). "
                     "Rolling back; inspect it before running the command again.", style="bold red", markup=False)
+                state.rolled_back = True
                 _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console, root_before=lock_root)
-                _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard)
+                _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard, state.files)
                 return 1
 
         if result.returncode != 0:
@@ -704,21 +806,27 @@ class SandboxRunner:
                 ctx.lockfile_root, lock_snapshots, [], npmrc_snapshot=npmrc_snapshot,
                 allow_external_lockfiles=allow_external_lockfiles)
             if no_change:
+                state.rolled_back = True
                 _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console, root_before=lock_root)
-                restore_ok = _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard)
+                restore_ok = _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard, state.files)
                 return result.returncode if (scan_ok and restore_ok) else 1
             elif not scan_ok:
+                state.rolled_back = True
                 _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console, root_before=lock_root)
-                _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard)
+                _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard, state.files)
                 return 1
             elif backups:
                 # A directory is backed up whole only for a command that can fail with it half
                 # rebuilt (pipx reinstall moves the venv away first), and run() discards the backup
                 # afterwards: a failed run puts it back now.
                 self._console.print("Restoring what the failed command was rebuilding.", style="yellow", markup=False)
+                state.rolled_back = True
                 _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console, root_before=lock_root)
-                if not _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard):
+                if not _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard, state.files):
                     return 1
+            else:
+                # Nothing is put back (an interrupted command): what it left of its records stands.
+                state.keep_records = True
             return result.returncode
 
         scan_ok = await self._scan_updated_lock_files(ctx.lockfile_root, lock_snapshots, allow_external_lockfiles=allow_external_lockfiles)
@@ -727,14 +835,16 @@ class SandboxRunner:
             ctx.lockfile_root, lock_snapshots, pending_clears, npmrc_snapshot=npmrc_snapshot,
             allow_external_lockfiles=allow_external_lockfiles)
         if not no_change and not scan_ok:
+            state.rolled_back = True
             _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console, root_before=lock_root)
-            _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard)
+            _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard, state.files)
             return 1
 
         if not scan_ok:
             # no_change=True: lock file scan failed — restore everything and exit.
+            state.rolled_back = True
             _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console, root_before=lock_root)
-            _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard)
+            _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard, state.files)
             return 1
 
         # Re-detect scan targets that may have been created during the run
@@ -756,8 +866,9 @@ class SandboxRunner:
                 except SandboxScanError as exc:
                     # The environment the run left cannot be scanned safely.
                     self._console.print(f"✗ {exc} — treating as scan failure.", style="bold red", markup=False)
+                    state.rolled_back = True
                     _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console, root_before=lock_root)
-                    _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard)
+                    _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard, state.files)
                     return 1
                 except Exception:
                     log.warning(
@@ -779,8 +890,9 @@ class SandboxRunner:
                             self._console.print(
                                 f"✗ Post-run scan target {scan_target} leads outside {rollback_root} after the "
                                 "run — treating as scan failure.", style="bold red", markup=False)
+                            state.rolled_back = True
                             _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console, root_before=lock_root)
-                            _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard)
+                            _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard, state.files)
                             return 1
                         ctx.scan_targets.append(scan_target)
         if parsed:
@@ -800,16 +912,18 @@ class SandboxRunner:
             )
         except SandboxScanError as exc:
             self._console.print(str(exc), style="bold red", markup=False)
+            state.rolled_back = True
             _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console, root_before=lock_root)
-            _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard)
+            _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard, state.files)
             return 1
 
         if new_pkgs:
             self._console.print(f"[dim]Post-install scan: {len(new_pkgs)} new package(s)...[/dim]")
             post_ok = await self._post_scan(new_pkgs, non_public, scored_locally)
             if not post_ok:
+                state.rolled_back = True
                 _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console, root_before=lock_root)
-                _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard)
+                _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard, state.files)
                 return 1
         if ctx.unscanned:
             names = ", ".join(str(p) for p in dict.fromkeys(ctx.unscanned))
@@ -823,10 +937,14 @@ class SandboxRunner:
 
         # --no-change: restore lock files and install targets after all checks pass.
         if no_change:
+            # Undone from here on, whatever happens next.
+            state.rolled_back = True
             _restore_lock_files(lock_snapshots, ctx.lockfile_root, self._console, root_before=lock_root)
-            restore_ok = _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard)
+            restore_ok = _restore_install_targets(self._backend, snapshots, self._console, backups, state.guard, state.files)
             if not restore_ok:
                 return 1
+        else:
+            state.keep_records = True
 
         await self._store_cooldown_clears(pending_clears)
         return 0
@@ -1152,35 +1270,39 @@ class SandboxRunner:
                 except OSError as exc:
                     raise CapturedRunError(f"could not start the command: {exc}") from exc
                 return CapturedRun(res.returncode, res.stdout, res.stderr, res.timed_out)
-            try:
-                cmd = build_cmd(
-                    asm.argv, asm.write_dirs,
-                    allow_network=allow_network,
-                    env=asm.env,
-                    home_ro_dirs=asm.home_ro,
-                    extra_tmpfs=asm.extra_tmpfs,
-                    post_ro_tmpfs=_post_ro_tmpfs_dirs(asm.home_ro),
-                    writable_binds=asm.writable_binds,
-                    hidden_paths=asm.hidden,
-                    # Checked and bound in two steps; see _create_write_files() for that window.
-                    write_files=write_files,
-                    ro_over_write=asm.ro_over_write,
-                )
-            except ValueError as exc:
-                raise CapturedRunError(str(exc)) from exc
-            try:
-                repositories = {c: repository_entries(c) for c in asm.checkouts}
-            except OSError as exc:
-                raise CapturedRunError(f"cannot check the repositories in a writable source ({exc})") from exc
-            try:
-                proc = await asyncio.to_thread(
-                    subprocess.run, cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL,
-                    timeout=timeout, cwd=str(cwd), check=False,
-                )
-            except subprocess.TimeoutExpired:
-                proc = None
-            except OSError as exc:
-                raise CapturedRunError(f"could not start the sandbox: {exc}") from exc
+            if (why := _concealed_by_sandbox(ctx, asm, write_files)) is not None:
+                raise CapturedRunError(why)
+            with _sandbox_identity(ctx, asm) as identity:
+                try:
+                    cmd = build_cmd(
+                        asm.argv, asm.write_dirs,
+                        allow_network=allow_network,
+                        env=asm.env,
+                        home_ro_dirs=asm.home_ro,
+                        extra_tmpfs=asm.extra_tmpfs,
+                        post_ro_tmpfs=_post_ro_tmpfs_dirs(asm.home_ro),
+                        writable_binds=asm.writable_binds,
+                        hidden_paths=asm.hidden,
+                        # Checked and bound in two steps; see _create_write_files() for that window.
+                        write_files=write_files,
+                        ro_over_write=asm.ro_over_write,
+                        identity=identity,
+                    )
+                except ValueError as exc:
+                    raise CapturedRunError(str(exc)) from exc
+                try:
+                    repositories = {c: repository_entries(c) for c in asm.checkouts}
+                except OSError as exc:
+                    raise CapturedRunError(f"cannot check the repositories in a writable source ({exc})") from exc
+                try:
+                    proc = await asyncio.to_thread(
+                        subprocess.run, cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                        timeout=timeout, cwd=str(cwd), check=False,
+                    )
+                except subprocess.TimeoutExpired:
+                    proc = None
+                except OSError as exc:
+                    raise CapturedRunError(f"could not start the sandbox: {exc}") from exc
             if planted := repository_changes(repositories):
                 raise CapturedRunError(self._report_planted_repositories(quarantine_repositories(planted),
                                                                          repositories))
@@ -3695,6 +3817,442 @@ def _scratch_write_paths(argv: list[str], cwd: Path) -> list[Path]:
     return raw
 
 
+@contextlib.contextmanager
+def _sandbox_identity(ctx: _Context, asm: _Assembly) -> Iterator[OverflowIdentity | None]:
+    """Who the sandboxed command runs as: the overflow uid (bwrap.overflow_identity(), its files
+    in a temporary directory removed afterwards) when a path the command may check the owners of
+    (_owner_check_paths(): SandboxTargets.owner_checked, and what its arguments and the
+    installers' variables name) leads through a location the sandbox shows as another
+    account's, and on the host no location on the way to any of them, or to one it checks only
+    in some runs (SandboxTargets.owner_checked_fallbacks), is owned by an account
+    other than root and the user, whose ownership
+    running as that uid would hide (ownership.concealed_owner()); otherwise None, the user, so
+    the command itself refuses what it does not trust. Never the overflow uid when the plugin
+    could not list every path the command may check (SandboxTargets.owner_checks_incomplete)."""
+    if not ctx.owner_checked:
+        yield None
+        return
+    if ctx.owner_checks_incomplete:
+        log.info("not mapping the sandbox user to the overflow uid: the paths the command checks are not all known")
+        yield None
+        return
+    if (paths := _owner_check_paths(ctx, asm)) is None:
+        log.info("not mapping the sandbox user to the overflow uid: a value names a path that cannot be parsed")
+        yield None
+        return
+    layout = root_layout(Path.home())
+    own = layout.own if layout is not None else frozenset[Path]()
+    if not ownership.needs_overflow_identity(paths, own):
+        yield None
+        return
+    if (location := ownership.concealed_owner([*paths, *ctx.owner_checked_fallbacks])) is not None:
+        log.info("not mapping the sandbox user to the overflow uid: another account owns %s", location)
+        yield None
+        return
+    with tempfile.TemporaryDirectory(prefix="pa-identity-") as directory:
+        yield overflow_identity(Path(directory))
+
+
+# The environment variables whose values name what pip, uv and pipx read.
+_OWNER_CHECKED_ENV_PREFIXES = ("PIP_", "PIPX_", "UV_")
+
+
+def _owner_check_paths(ctx: _Context, asm: _Assembly) -> list[Path] | None:
+    """Every path a command whose plugin lists SandboxTargets.owner_checked may check the owners
+    of, generously: those, the local paths its arguments and the installers' environment
+    variables may name (ownership.named_paths(), relative ones in its working directory), the pip
+    wheels in each directory among them (ownership.pip_wheels()), and the configuration files
+    found walking up from each (ownership.discovered_configs()). None
+    when a value names a path that cannot be parsed (a malformed ``file:`` URL)."""
+    values = [*asm.argv[1:], *(v for k, v in asm.env.items() if k.startswith(_OWNER_CHECKED_ENV_PREFIXES))]
+    try:
+        paths = [*ctx.owner_checked, *ownership.named_paths(values, ctx.cwd)]
+    except ValueError:
+        return None
+    return [*paths, *ownership.pip_wheels(paths), *ownership.discovered_configs(paths)]
+
+
+def _concealed_by_sandbox(ctx: _Context, asm: _Assembly, write_files: Sequence[Path]) -> str | None:
+    """Why the command is refused, or None: a command whose plugin lists paths it checks the
+    owners of (SandboxTargets.owner_checked) is refused when the way to one leads through a
+    directory the sandbox creates itself (a tmpfs: $HOME's, /tmp's, one mounted over a path; a
+    directory between one and a path mounted there, bwrap.created_dirs()) that another account
+    owns on the host; or through a link another account owns that is mounted over inside one of
+    those tmpfs, where bwrap makes the link a directory showing its target's owner. Inside the
+    sandbox it is the user's, so the command would trust what it refuses on the host."""
+    if not ctx.owner_checked:
+        return None
+    home = Path.home()
+    destinations = [*asm.home_ro, *asm.write_dirs, *asm.transient_dirs, *write_files,
+                    *(dest for _src, dest in asm.writable_binds)]
+    by_tmpfs = created_dirs(home, [*asm.extra_tmpfs, *_post_ro_tmpfs_dirs(asm.home_ro)], destinations)
+    created = {d for dirs in by_tmpfs.values() for d in dirs}
+    tmpfs = {*by_tmpfs, *(_resolved_or_self(t) for t in by_tmpfs)}
+    created |= {d for d in destinations if d.is_symlink() and any(d.is_relative_to(t) for t in tmpfs)}
+    created |= set(asm.transient_dirs)
+    created |= {_resolved_or_self(p) for p in created}
+    name = Path(asm.argv[0]).name if asm.argv else "the command"
+    if (paths := _owner_check_paths(ctx, asm)) is None:
+        return (f"A value given to {name} names a path pa run cannot parse, so it cannot tell whether "
+                "the sandbox would hide who owns it. Refusing.")
+    location = ownership.concealed_by_sandbox([*paths, *ctx.owner_checked_fallbacks], created.__contains__)
+    if location is None:
+        return None
+    return (f"Another account owns {location} on this host, but inside the sandbox it would be yours, "
+            f"so {name} could trust what it refuses outside pa run. Refusing.")
+
+
+def _resolved_or_self(path: Path) -> Path:
+    try:
+        return path.resolve()
+    except (OSError, RuntimeError):
+        return path
+
+
+# A record's state: its content and mode, or None when there is none.
+_RecordState = tuple[bytes, int] | None
+
+
+@dataclass(frozen=True)
+class _TransientDir:
+    """A directory of SandboxTargets.transient_dirs (*real*, resolved) and the private directory
+    the command writes in its place (*private*): the names of the host directory's entries
+    before the run, and the state of each of its records (SandboxTargets.transient_keep) then,
+    copied into the private directory. *fd* is the host directory, opened before the run: its
+    records are read and written through it, so a path the command changes on the way to it
+    (with the working directory writable, a parent replaced by a link) leads nowhere else."""
+
+    real: Path
+    private: Path
+    names: frozenset[str]
+    records: Mapping[str, _RecordState]
+    fd: int
+
+
+def _record_state(path: Path | str, dir_fd: int | None = None) -> _RecordState:
+    """The state of the record at *path* (in the directory *dir_fd* when given): None when there
+    is none. OSError when it cannot be read; NotARegularFile when it is not a regular file."""
+    try:
+        with safe_read.open_regular(path, follow_symlinks=False, dir_fd=dir_fd) as fh:
+            return fh.read(), stat.S_IMODE(os.fstat(fh.fileno()).st_mode)
+    except FileNotFoundError:
+        return None
+
+
+def _kept_record_state(name: str, dir_fd: int) -> _RecordState:
+    """_record_state() of the record *name* in the directory *dir_fd*, which must be, as opened, a
+    plain file of the user's with no other hard link (as _transient_entries() requires of one listed
+    earlier: one made since is checked here). CapturedRunError when it is not."""
+    try:
+        with safe_read.open_regular(name, follow_symlinks=False, dir_fd=dir_fd) as fh:
+            st = os.fstat(fh.fileno())
+            if not (st.st_nlink == 1 and st.st_uid == os.geteuid()):
+                raise CapturedRunError(
+                    f"{name} is not a plain file of yours with no other link; pa run lets the command "
+                    "replace it, and cannot let it so. Remove it if no pipx command is running.")
+            return fh.read(), stat.S_IMODE(st.st_mode)
+    except FileNotFoundError:
+        return None
+
+
+def _transient_entries(dirs: Sequence[Path], keep: Sequence[Path],
+                       writable: Sequence[Path]) -> tuple[dict[Path, frozenset[str]], list[Path]]:
+    """Each directory in *dirs* (SandboxTargets.transient_dirs), resolved, with the names of its
+    entries before the run; and the entries to bind read-only over the private directory the
+    command writes in its place (_stage_transient()): every one except its records (*keep*) and
+    those already writable (*writable*). A bound entry is a mount point, which the command can
+    neither rename nor remove. CapturedRunError when a directory is not one or cannot be read,
+    holds a link or other special file, which a read-only bind could not keep in place, or holds
+    a record that is not a plain file of the user's with no other hard link."""
+    out: dict[Path, frozenset[str]] = {}
+    ro: list[Path] = []
+    kept = {_entry_name(p) for p in keep}
+    spared = kept | {_entry_name(p) for p in writable}
+    for d in dirs:
+        if d.is_symlink() or not d.is_dir():
+            raise CapturedRunError(f"{d} is not a directory; refusing to make it writable")
+        real = d.resolve()
+        try:
+            names = frozenset(os.listdir(real))
+            statuses = {name: (real / name).lstat() for name in names}
+        except OSError as exc:
+            raise CapturedRunError(f"cannot read {real}: {exc}") from exc
+        for name in sorted(names):
+            entry, st = real / name, statuses[name]
+            if entry in kept:
+                if not (stat.S_ISREG(st.st_mode) and st.st_nlink == 1 and st.st_uid == os.geteuid()):
+                    raise CapturedRunError(
+                        f"{entry} is not a plain file of yours with no other link; pa run lets the command "
+                        "replace it, and cannot let it so. Remove it if no pipx command is running.")
+                continue
+            if not (stat.S_ISDIR(st.st_mode) or stat.S_ISREG(st.st_mode)):
+                raise CapturedRunError(
+                    f"{entry} is neither a directory nor a regular file; pa run keeps every entry of {real} "
+                    "read-only while the command writes there, and cannot keep this one so")
+            if entry not in spared and entry not in ro:
+                ro.append(entry)
+        out[real] = names
+    return out, ro
+
+
+def _stage_transient(dirs: Mapping[Path, frozenset[str]], keep: Sequence[Path],
+                     writable: Sequence[Path], locks: Sequence[Path] = ()) -> list[_TransientDir]:
+    """For each directory of *dirs* (_transient_entries()), a fresh private directory with the
+    host directory's mode, inside one of the temporary directory's that only the user can open
+    (as the host directory may be only through its parents), that the command writes in its place,
+    holding a copy of each of its records (*keep*) as it is now. Its names count every entry of
+    *writable* (the paths bound writable, a lock file created since the directory was listed
+    among them) as one the host directory holds: bwrap leaves a mount point for each in the
+    private directory. Each of *locks* there (held by pa for the run) gets an empty file of its
+    own there in its place, with its mode. CapturedRunError when one cannot be made, or lies in a
+    path the command can write (*writable*); those made by then are removed."""
+    out: list[_TransientDir] = []
+    kept = {_entry_name(p) for p in keep}
+    try:
+        for real, names in dirs.items():
+            records: dict[str, _RecordState] = {}
+            try:
+                outer = Path(tempfile.mkdtemp(prefix="pa-transient-", dir=tempfile.gettempdir()))
+            except OSError as exc:
+                raise CapturedRunError(f"cannot make a private directory for {real}: {exc}") from exc
+            private = outer / "dir"
+            mounts = {e.name for e in map(_entry_name, writable) if e.parent == real}
+            try:
+                fd = os.open(real, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+            except OSError as exc:
+                _remove_private(outer)
+                raise CapturedRunError(f"cannot open {real}: {exc}") from exc
+            out.append(_TransientDir(real, private, names | mounts, records, fd))
+            if (w := dir_backup.overlap(private, list(writable))) is not None:
+                raise CapturedRunError(f"the temporary directory {private.parent} lies in {w}, which the sandbox "
+                                       "makes writable; set TMPDIR to a directory outside it")
+            try:
+                private.mkdir(mode=0o700)
+                os.chmod(private, stat.S_IMODE(real.lstat().st_mode))
+                for record in sorted(r for r in kept if r.parent == real):
+                    records[record.name] = state = _kept_record_state(record.name, fd)
+                    if state is not None:
+                        _write_record(private / record.name, state)
+                for lock in (w for w in locks if _entry_name(w).parent == real):
+                    _write_record(private / lock.name, (b"", stat.S_IMODE(os.stat(lock).st_mode)))
+            except OSError as exc:
+                raise CapturedRunError(f"cannot copy the records of {real}: {exc}") from exc
+    except BaseException:
+        for t in out:
+            os.close(t.fd)
+            _remove_private(t.private.parent)
+        raise
+    return out
+
+
+def _write_record(path: Path | str, state: tuple[bytes, int], dir_fd: int | None = None) -> None:
+    """Write a record with *state* (its content and mode) at *path* (in the directory *dir_fd*
+    when given), which must not exist; removed again when it cannot be written."""
+    content, mode = state
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=dir_fd)
+    try:
+        os.fchmod(fd, mode)
+        view = memoryview(content)
+        while view:
+            view = view[os.write(fd, view):]
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(path, dir_fd=dir_fd)
+        raise
+    finally:
+        os.close(fd)
+
+
+def _restore_file(path: Path, before: _RecordState) -> None:
+    """Put the file at *path* back to *before* (_record_state()), through its directory opened
+    without following a link: written beside it and renamed into place, or removed when there was
+    none. Nothing is written when it is already so. OSError when it cannot be."""
+    fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        try:
+            now = _record_state(path.name, fd)
+        except OSError as exc:
+            if not isinstance(exc, safe_read.NotARegularFile) and exc.errno != errno.ELOOP:
+                raise
+            now = (b"", -1)  # A link or other file is there now: replaced (a directory makes this fail).
+        if now == before:
+            return
+        if before is None:
+            os.unlink(path.name, dir_fd=fd)
+            return
+        staged = f".{path.name}.{secrets.token_hex(8)}.pa"
+        _write_record(staged, before, fd)
+        try:
+            os.replace(staged, path.name, src_dir_fd=fd, dst_dir_fd=fd)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.unlink(staged, dir_fd=fd)
+            raise
+    finally:
+        os.close(fd)
+
+
+def _remove_private(private: Path) -> bool:
+    """Remove *private*, holding a private directory (_stage_transient()), whatever the command
+    made of what is in it; whether it could be."""
+    for root, subdirs, _files in os.walk(private):
+        for name in subdirs:
+            # A link to a directory is listed too; rmtree() removes the link, whatever its mode.
+            if not (Path(root) / name).is_symlink():
+                with contextlib.suppress(OSError):
+                    os.chmod(Path(root) / name, 0o700)
+    with contextlib.suppress(OSError):
+        os.chmod(private, 0o700)
+    try:
+        shutil.rmtree(private)
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return False
+    return True
+
+
+def _record_locks(write_files: Sequence[Path], transient_dirs: Sequence[Path]) -> list[Path]:
+    """The lock files of *write_files* (SandboxTargets.write_files) in a directory of
+    *transient_dirs* (SandboxTargets.transient_dirs): pipx's lock for the app beside its record,
+    which pa holds for the run (_locked())."""
+    dirs: set[Path] = set()
+    for d in transient_dirs:
+        with contextlib.suppress(OSError, RuntimeError):
+            dirs.add(d.resolve())
+    return [w for w in write_files if _entry_name(w).parent in dirs]
+
+
+@contextlib.contextmanager
+def _locked(locks: Sequence[Path], console: Console) -> Iterator[None]:
+    """Hold an exclusive lock on each of *locks* (the lock files pa bound for the command,
+    pipx's lock for the app), as the command's tool takes them. OSError when one cannot be
+    opened."""
+    import fcntl
+
+    with contextlib.ExitStack() as stack:
+        for lock in locks:
+            fd = os.open(lock, os.O_RDWR | os.O_NOFOLLOW)
+            stack.callback(os.close, fd)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                console.print(f"Waiting for {lock}…", style="dim", markup=False)
+                fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+
+
+@dataclass(frozen=True)
+class _LeftRecord:
+    """A record the command left at *private*, in a private directory, as *after*, while the
+    host's (*host*) was *before*: carried over if the run keeps what it did."""
+
+    host: Path
+    private: Path
+    before: _RecordState
+    after: _RecordState
+    dir_fd: int
+
+
+def _inspect_transient(dirs: Sequence[_TransientDir], console: Console) -> tuple[list[Path], list[_LeftRecord]]:
+    """After the run, what the command left in each private directory of *dirs*: the paths it
+    changed beyond its records (each entry it made, and a record it left as anything but a plain
+    file with no other link), and each record it changed. _settle_transient() carries those over; nothing else the command wrote there reaches the
+    host."""
+    changed: list[Path] = []
+    left: list[_LeftRecord] = []
+    for t in dirs:
+        try:
+            now = os.listdir(t.private)
+        except OSError as exc:
+            console.print(f"⚠ Cannot check what the command left in {t.real}: {exc}", style="bold yellow",
+                          markup=False)
+            changed.append(t.real)
+            continue
+        # A name the host directory held, or a path bound writable there, is a mount point bwrap made.
+        changed += [t.real / n for n in sorted(now) if n not in t.records and n not in t.names]
+        for name, before in t.records.items():
+            after = _left_record(t.private / name)
+            if after is False:
+                changed.append(t.real / name)
+            elif after != before:
+                left.append(_LeftRecord(t.real / name, t.private / name, before, after, t.fd))
+    return changed, left
+
+
+def _settle_transient(dirs: Sequence[_TransientDir], left: Sequence[_LeftRecord], keep: bool,
+                      console: Console) -> None:
+    """At the end of the run: carry each record in *left* over to the host when the run keeps
+    what the command did (*keep*), only while the host's record is as it was before the run (pa
+    holds pipx's lock for the app throughout, _RunState.locks); then remove the private directories of *dirs*, except one holding a
+    record that could not be carried over (a full disk), which is kept and named. A run rolled
+    back or run with --no-change leaves the host's records as they were."""
+    kept: set[Path] = set()
+    try:
+        if keep:
+            for r in left:
+                if not _carry_record(r.host, r.before, r.after, console, r.dir_fd):
+                    console.print(f"⚠ What the command left of {r.host} is kept at {r.private}",
+                                  style="bold yellow", markup=False)
+                    kept.add(r.private.parent)
+    finally:
+        for t in dirs:
+            os.close(t.fd)
+    for t in dirs:
+        if t.private not in kept and not _remove_private(t.private.parent):
+            console.print(f"⚠ Cannot remove {t.private.parent}", style="bold yellow", markup=False)
+
+
+def _left_record(path: Path) -> _RecordState | Literal[False]:
+    """The state of the record the command left at *path* in a private directory; False when
+    it is not a plain file with no other link."""
+    try:
+        st = path.lstat()
+    except FileNotFoundError:
+        return None
+    except OSError:
+        return False
+    if not (stat.S_ISREG(st.st_mode) and st.st_nlink == 1):
+        return False
+    try:
+        return _record_state(path)
+    except OSError:
+        return False
+
+
+def _carry_record(host: Path, before: _RecordState, after: _RecordState, console: Console,
+                  dir_fd: int) -> bool:
+    """Make the host's record *host*, in the directory *dir_fd* (_TransientDir.fd), *after*
+    (None: remove it) when it is still *before*; otherwise leave it and say so. False when it
+    could not be changed."""
+    name = host.name
+    try:
+        if _record_state(name, dir_fd) != before:
+            console.print(f"⚠ {host} changed while the command ran; left as it is", style="bold yellow",
+                          markup=False)
+            return True
+        if after is None:
+            os.unlink(name, dir_fd=dir_fd)
+            return True
+        staged = f"{name}.{secrets.token_hex(8)}.pa"
+        _write_record(staged, after, dir_fd)
+        try:
+            os.replace(staged, name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                os.unlink(staged, dir_fd=dir_fd)
+            raise
+    except OSError as exc:
+        console.print(f"⚠ Cannot update {host}: {exc}", style="bold yellow", markup=False)
+        return False
+    return True
+
+
+def _entry_name(path: Path) -> Path:
+    """*path* with its directory resolved: the name it has in that directory."""
+    return path.parent.resolve() / path.name
+
+
 def _create_write_files(raw: list[Path]) -> list[Path]:
     """*raw* (``_scratch_write_paths()``), each checked and created empty if missing, as the tool
     itself would.
@@ -4119,6 +4677,11 @@ def _try_parse(argv: list[str]) -> ParsedInstall | None:
         # directories. Only the names the Python plugin knows take effect (_pipx_writes()).
         pipx_writes=_str_list_or_none(getattr(pi, "pipx_writes", [])) or [],
         pipx_prune_manifest=m if isinstance(m := getattr(pi, "pipx_prune_manifest", None), str) else None,
+        pipx_spec_file=f if isinstance(f := getattr(pi, "pipx_spec_file", None), str) else None,
+        pipx_creates_envs=getattr(pi, "pipx_creates_envs", False) is True,
+        # getattr default []: a plugin predating this field names no interpreter.
+        pipx_pythons=_str_list_or_none(getattr(pi, "pipx_pythons", [])) or [],
+        pipx_fetch_python=v if isinstance(v := getattr(pi, "pipx_fetch_python", None), str) else None,
     )
 
 
@@ -4239,11 +4802,23 @@ def _snapshot_guard_problem(guard: _AncestryGuard, path: Path, snap: InstallSnap
 
 @dataclass
 class _RunState:
-    """What run() must clean up after _run(): its backups, and whether the command started."""
+    """What run() must clean up after _run(): its backups, whether the command started, and the
+    private directories of its transient ones (_stage_transient()) and the locks pa holds beside
+    them (pipx's for the app) until the run ends, with the records the command
+    left there (_inspect_transient()), carried over only when the run keeps what the command did
+    (*keep_records*: not rolled back, not --no-change), and whether the run was undone, by a
+    rollback or --no-change (*rolled_back*), set before anything is put back, so an exception
+    during or after it cannot carry the undone command's records over."""
 
     backups: list[dir_backup.DirBackup] = field(default_factory=list)
     started: bool = False
     guard: _AncestryGuard = field(default_factory=_AncestryGuard)
+    transient: list[_TransientDir] = field(default_factory=list)
+    locks: contextlib.ExitStack = field(default_factory=contextlib.ExitStack)
+    left_records: list[_LeftRecord] = field(default_factory=list)
+    keep_records: bool = False
+    rolled_back: bool = False
+    files: dict[Path, _RecordState] = field(default_factory=dict)
 
 
 def _still_same_dir(p: Path, before: tuple[str, int, int] | None) -> bool:
@@ -5014,6 +5589,25 @@ def _resolve_targets(ctx: _Context, console: Console | None = None) -> None:
             ctx.stable_dirs += [p for p in getattr(result, "stable_dirs", None) or [] if isinstance(p, Path)]
             ctx.unscanned += [p for p in getattr(result, "unscanned", None) or [] if isinstance(p, Path)]
             ctx.write_files += [p for p in getattr(result, "write_files", None) or [] if isinstance(p, Path)]
+            for p in getattr(result, "rollback_files", None) or []:
+                if isinstance(p, Path) and _is_safe_sandbox_path(p, editable_roots=_safe_roots):
+                    ctx.rollback_files.append(p)
+                elif isinstance(p, Path):
+                    log.warning("_resolve_targets: dropping unsafe rollback_file %r from lang=%s", str(p), _lang_name)
+                    if console is not None:
+                        console.print(f"⚠ Unsafe snapshot path blocked: {p}", style="bold yellow", markup=False)
+            ctx.owner_checked += [p for p in getattr(result, "owner_checked", None) or [] if isinstance(p, Path)]
+            ctx.owner_checks_incomplete |= getattr(result, "owner_checks_incomplete", False) is True
+            ctx.owner_checked_fallbacks += [p for p in getattr(result, "owner_checked_fallbacks", None) or []
+                                            if isinstance(p, Path)]
+            for p in getattr(result, "transient_dirs", None) or []:
+                if isinstance(p, Path) and _is_safe_sandbox_path(p, editable_roots=_safe_roots):
+                    ctx.transient_dirs.append(p)
+                elif isinstance(p, Path):
+                    log.warning("_resolve_targets: dropping unsafe transient_dir %r from lang=%s", str(p), _lang_name)
+                    if console is not None:
+                        console.print(f"⚠ Unsafe writable path blocked: {p}", style="bold yellow", markup=False)
+            ctx.transient_keep += [p for p in getattr(result, "transient_keep", None) or [] if isinstance(p, Path)]
             ctx.removable_envs += [p for p in getattr(result, "removable_envs", None) or [] if isinstance(p, Path)]
             for p in getattr(result, "env_parents", None) or []:
                 if isinstance(p, Path) and _is_safe_sandbox_path(p, editable_roots=_safe_roots):
@@ -5213,11 +5807,13 @@ def _restore_install_targets(
     console: Console,
     backups: list[dir_backup.DirBackup] | None = None,
     guard: _AncestryGuard | None = None,
+    files: Mapping[Path, _RecordState] | None = None,
 ) -> bool:
     """Restore all install targets. Returns True if all succeeded, False if any failed.
 
     A snapshot inside a directory backed up whole (*backups*) is not restored itself: the backup,
-    put back last, replaces that whole directory. With *guard*, a snapshot or backup below a
+    put back last, replaces that whole directory. Each of *files* (SandboxTargets.rollback_files)
+    gets its saved state back (_restore_file()), unless a backup or snapshot covers it. With *guard*, a snapshot or backup below a
     directory the run replaced is not restored (nothing is deleted or written through it) and is
     reported. A backup that cannot be put back is kept, and its location printed."""
     ok = True
@@ -5237,6 +5833,18 @@ def _restore_install_targets(
             log.warning("Failed to restore install target: %s", path, exc_info=True)
             console.print(f"✗ Failed to restore install target: {path}", style="bold red", markup=False)
             console.print("  The install target may be partially modified — inspect and clean up manually.", style="yellow")
+            ok = False
+    for path, before in (files or {}).items():
+        if any(path.is_relative_to(t) for t in [*covered, *snapshots]):
+            continue
+        if guard is not None and (why := guard.problem(path)) is not None:
+            console.print(f"✗ {path} not restored: {why}.", style="bold red", markup=False)
+            ok = False
+            continue
+        try:
+            _restore_file(path, before)
+        except OSError as exc:
+            console.print(f"✗ Failed to restore {path}: {exc}", style="bold red", markup=False)
             ok = False
     # Every backup goes back before any link is checked: a link in one may lead into another
     # (a pipx venv's python into its standalone Python), which must hold what it did first.

@@ -23,14 +23,15 @@ class NotARegularFile(OSError):
     """The path names a FIFO, socket, device or directory, not a regular file."""
 
 
-def open_regular(path: Path | str, *, follow_symlinks: bool = True) -> BinaryIO:
-    """Open the regular file at *path* for binary reading.
+def open_regular(path: Path | str, *, follow_symlinks: bool = True, dir_fd: int | None = None) -> BinaryIO:
+    """Open the regular file at *path* (relative to the directory *dir_fd* when given) for
+    binary reading.
 
     Raises NotARegularFile for anything else, and OSError as ``open()`` would. With
     *follow_symlinks* false, a symlink at *path* itself is refused (``ELOOP``).
     """
     flags = os.O_RDONLY | os.O_NONBLOCK | (0 if follow_symlinks else os.O_NOFOLLOW)
-    fd = os.open(path, flags)
+    fd = os.open(path, flags, dir_fd=dir_fd)
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise NotARegularFile(errno.EINVAL, "not a regular file", str(path))

@@ -8,9 +8,12 @@ What each pipx subcommand writes was measured with pipx 1.18.4 (tests/fixtures/p
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import re
+import shutil
+import stat
 import subprocess
 from pathlib import Path
 
@@ -34,6 +37,13 @@ from packagealert.sandbox.runner import (
 
 def _pairs(cmd: list[str], flag: str) -> list[tuple[int, str, str]]:
     return [(i, cmd[i + 1], cmd[i + 2]) for i, a in enumerate(cmd) if a == flag]
+
+
+def _private(cmd: list[str], dest: Path) -> Path:
+    """The private directory bound writable at *dest* (a transient directory)."""
+    found = [Path(s) for _, s, d in _pairs(cmd, "--bind") if d == str(dest) and s != d]
+    assert len(found) == 1, f"no private directory at {dest} in {cmd}"
+    return found[0]
 
 
 def _index(cmd: list[str], flag: str, src: Path, dest: Path | None = None) -> int:
@@ -112,7 +122,7 @@ def test_ro_over_write_never_exposes_a_path_no_writable_mount_shows(tmp_path: Pa
     src = _repo(tmp_path / "src")
     elsewhere = _repo(tmp_path / "elsewhere")
     cmd = build_cmd(["true"], [src], ro_over_write=[elsewhere / ".git", tmp_path / "missing"])
-    assert not [p for p in _pairs(cmd, "--ro-bind") if "elsewhere" in p[1] or "missing" in p[1]]
+    assert not [p for p in _pairs(cmd, "--ro-bind") if p[2] in (str(elsewhere / ".git"), str(tmp_path / "missing"))]
 
 
 def test_ro_over_write_is_bound_where_a_symlinked_write_dir_shows_it(tmp_path: Path) -> None:
@@ -477,9 +487,10 @@ def _home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def _bwrap(monkeypatch: pytest.MonkeyPatch, argv: list[str], *, cwd: Path, roots: list[Path],
            effect=None, returncode: int = 0, extra_env: list[str] | None = None,
-           size_limit: int | None = None, no_change: bool = False) -> tuple[int, list[str]]:
+           size_limit: int | None = None, no_change: bool = False,
+           effect_in=None) -> tuple[int, list[str]]:
     """Run *argv* through SandboxRunner.run() with subprocess.run faked: (exit code, bwrap argv).
-    *effect* runs in place of the command."""
+    *effect* runs in place of the command; *effect_in* too, given the bwrap argv."""
     seen: list[list[str]] = []
 
     def fake_run(cmd, *a, **kw):
@@ -487,6 +498,8 @@ def _bwrap(monkeypatch: pytest.MonkeyPatch, argv: list[str], *, cwd: Path, roots
             seen.append(list(cmd))
             if effect is not None:
                 effect()
+            if effect_in is not None:
+                effect_in(list(cmd))
             return subprocess.CompletedProcess(cmd, returncode)
         return subprocess.CompletedProcess(cmd, 1, "", "")
 
@@ -704,12 +717,16 @@ def test_pipx_reinstall_sees_the_users_pipx_settings(tmp_path: Path, monkeypatch
     shared.mkdir()
     monkeypatch.setenv("PIPX_DEFAULT_PYTHON", "/opt/python3.12/bin/python3.12")
     monkeypatch.setenv("PIPX_DEFAULT_BACKEND", "pip")
+    monkeypatch.setenv("PIPX_FETCH_PYTHON", "always")
+    monkeypatch.setenv("PIPX_FETCH_MISSING_PYTHON", "1")
     monkeypatch.setenv("PIPX_SHARED_LIBS", str(shared))
     monkeypatch.setenv("PIPX_MAN_DIR", "/etc/evil-man")
     _, cmd = _bwrap(monkeypatch, ["pipx", "reinstall", "httpie"], cwd=work, roots=[])
     env = {cmd[i + 1]: cmd[i + 2] for i, a in enumerate(cmd) if a == "--setenv"}
     assert env["PIPX_DEFAULT_PYTHON"] == "/opt/python3.12/bin/python3.12"
     assert env["PIPX_DEFAULT_BACKEND"] == "pip"
+    # The fetch settings decide which interpreter pipx uses, which pa checks the owners of.
+    assert env["PIPX_FETCH_PYTHON"] == "always" and env["PIPX_FETCH_MISSING_PYTHON"] == "1"
     assert env["PIPX_SHARED_LIBS"] == str(shared)
     assert env["PIPX_MAN_DIR"] == str(home / ".local" / "share" / "man")  # outside $HOME: the default
     assert _index(cmd, "--ro-bind", shared)
@@ -844,6 +861,71 @@ def test_an_app_installed_from_a_wheel_file_is_not_a_checkout(tmp_path: Path, mo
     rc, cmd = _bwrap(monkeypatch, ["pipx", "reinstall", "localapp"], cwd=work, roots=[home / "dist"])
     assert rc == 0
     assert str(wheel) not in [s for _, s, _ in _pairs(cmd, "--bind")]
+
+
+def test_pipx_1193_records_name_their_checkouts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """pipx 1.19.3 writes pipx_metadata_version 0.13 (each package's preinstall_packages added):
+    its local source is still bound for a rebuild."""
+    home = _home(tmp_path, monkeypatch)
+    work = home / "work"
+    work.mkdir()
+    plain = _repo(home / "src" / "localapp")
+    record = _app(home, "localapp", str(plain)) / "pipx_metadata.json"
+    doc = json.loads(record.read_text())
+    doc["pipx_metadata_version"] = "0.13"
+    doc["main_package"]["preinstall_packages"] = []
+    record.write_text(json.dumps(doc))
+    assert PythonLanguage().sandbox_extra_write_paths(["pipx", "reinstall", "localapp"], work) == [plain]
+
+
+@pytest.mark.parametrize("left", ["file", "link", "dir"])
+def test_a_rebuild_reads_the_recovery_record_in_place_of_the_metadata(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch, left: str) -> None:
+    """pipx 1.19.3 rebuilds an interrupted app from its recovery record, venvs/.<app>.txn, not
+    its pipx_metadata.json: that record's checkout is the one bound. One that is not a regular
+    file pipx does not read, nor its metadata, so nothing is bound."""
+    home = _home(tmp_path, monkeypatch)
+    work = home / "work"
+    work.mkdir()
+    old = _repo(home / "src" / "old")
+    new = _repo(home / "src" / "new")
+    venv = _app(home, "localapp", str(new))
+    saved = venv.parent / "saved.json"
+    saved.write_text((venv / "pipx_metadata.json").read_text().replace(str(new), str(old)))
+    txn = venv.parent / ".localapp.txn"
+    if left == "file":
+        txn.write_text(saved.read_text())
+    elif left == "link":
+        txn.symlink_to(saved)
+    else:
+        txn.mkdir()
+    expected = [old] if left == "file" else []
+    assert PythonLanguage().sandbox_extra_write_paths(["pipx", "reinstall", "localapp"], work) == expected
+
+
+@pytest.mark.parametrize("trash", [".trash", "trash"])
+def test_a_rebuild_reads_a_backup_left_in_the_trash(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                     trash: str) -> None:
+    """An interrupted pipx 1.19.3 reinstall can leave an app only as a backup in pipx's trash,
+    which pipx restores before rebuilding it, and which reinstall-all rebuilds too: its recorded
+    checkout is bound, once pipx's restore marker shows it is one pipx restores. Another app's
+    backup is not read for a command naming one app."""
+    home = _home(tmp_path, monkeypatch)
+    work = home / "work"
+    work.mkdir()
+    plain = _repo(home / "src" / "localapp")
+    venv = _app(home, "localapp", str(plain))
+    _app(home, "httpie")
+    (venv.parent.parent / trash).mkdir()
+    venv.rename(venv.parent.parent / trash / "localapp-k2j4x9-pipx-backup")
+    lang = PythonLanguage()
+    # Without pipx's restore marker it is a deleted venv, which pipx never restores.
+    assert lang.sandbox_extra_write_paths(["pipx", "reinstall", "localapp"], work) == []
+    assert lang.sandbox_extra_write_paths(["pipx", "reinstall-all"], work) == []
+    (venv.parent.parent / trash / "localapp-k2j4x9.pipx-backup").write_text("")
+    assert lang.sandbox_extra_write_paths(["pipx", "reinstall", "localapp"], work) == [plain]
+    assert lang.sandbox_extra_write_paths(["pipx", "reinstall-all"], work) == [plain]
+    assert lang.sandbox_extra_write_paths(["pipx", "reinstall", "httpie"], work) == []
 
 
 def test_reinstall_all_binds_every_local_source(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -2352,20 +2434,843 @@ def test_a_venv_with_packages_under_two_interpreters_is_scanned_whole(tmp_path: 
 
 
 def test_runpip_writes_only_its_apps_venv_and_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """`pa fix --tools --pipx --apply` runs pipx runpip: another app's venv, and the venvs
-    directory itself, stay read-only, so build code among the pins cannot change another app
-    that the apply neither checks nor restores."""
+    """`pa fix --tools --pipx --apply` runs pipx runpip: another app's venv, and every other entry
+    of the venvs directory, stay read-only, so build code among the pins cannot change another
+    app that the apply neither checks nor restores. What pipx 1.19.3 writes beside them (its
+    record of the app's metadata, ``.foo.txn``) goes to a private directory in their place,
+    which is removed after the run. pa holds pipx's lock for the app (``.foo.lock``) through the
+    run, and the command gets one of its own there."""
     home = _home(tmp_path, monkeypatch)
     venvs = home / ".local" / "pipx" / "venvs"
     foo = _app(home, "foo")
     _app(home, "black")
+    (venvs / ".black.lock").write_text("")
     work = home / "work"
     work.mkdir()
-    rc, cmd = _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "urllib3==1.26.19"], cwd=work, roots=[])
+    own: list[bool] = []
+
+    def act(cmd: list[str]) -> None:
+        own.append((_private(cmd, venvs) / ".foo.lock").is_file())
+
+    rc, cmd = _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "urllib3==1.26.19"], cwd=work, roots=[],
+                     effect_in=act)
+    assert rc == 0 and own == [True]
+    binds = [s for _, s, _ in _pairs(cmd, "--bind")]
+    assert str(foo) in binds and str(venvs / "black") not in binds and str(venvs) not in binds
+    assert str(venvs / ".foo.lock") not in binds and (venvs / ".foo.lock").is_file()
+    private = _private(cmd, venvs)
+    writable = _index(cmd, "--bind", private, venvs)
+    assert _index(cmd, "--bind", foo) > writable, "the app's venv stays its own mount point there"
+    for entry in (venvs / "black", venvs / ".black.lock"):
+        assert _index(cmd, "--ro-bind", entry) > writable
+    assert not [s for _, s, _ in _pairs(cmd, "--ro-bind") if s in (str(foo), str(venvs / ".foo.lock"))]
+    assert not private.exists()
+
+
+@pytest.mark.parametrize(("left", "kept"), [
+    ([".foo.txn"], [".foo.txn"]),
+    ([".pipx_metadata.json.abc.tmp"], []),
+    (["evil/pipx_metadata.json"], []),
+    ([".black.txn"], []),
+])
+def test_runpip_leaves_only_its_record_beside_the_venvs(left: list[str], kept: list[str], tmp_path: Path,
+                                                        monkeypatch: pytest.MonkeyPatch,
+                                                        capsys: pytest.CaptureFixture[str]) -> None:
+    """pipx leaves its record of the app (``.foo.txn``) only when interrupted, to recover from it
+    next time: that alone reaches the venvs directory. Anything else the run makes there never
+    does, and fails the run."""
+    home = _home(tmp_path, monkeypatch)
+    venvs = home / ".local" / "pipx" / "venvs"
+    _app(home, "foo")
+    _app(home, "black")
+    work = home / "work"
+    work.mkdir()
+
+    def create(cmd: list[str]) -> None:
+        private = _private(cmd, venvs)
+        for name in left:
+            (private / name).parent.mkdir(parents=True, exist_ok=True)
+            (private / name).write_text("{}")
+
+    rc, _ = _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=work, roots=[], effect_in=create)
+    names = sorted(e.name for e in venvs.iterdir())
+    assert names == sorted({".foo.lock", "black", "foo", *kept})
+    if kept:
+        assert rc == 0 and (venvs / ".foo.txn").read_text() == "{}"
+        assert stat.S_IMODE((venvs / ".foo.txn").lstat().st_mode) == 0o666 & ~_umask()
+    else:
+        assert rc == 1 and "Rolling back" in capsys.readouterr().out
+
+
+def _umask() -> int:
+    mask = os.umask(0)
+    os.umask(mask)
+    return mask
+
+
+def test_runpip_leaves_what_another_command_makes_beside_the_venvs(tmp_path: Path,
+                                                                    monkeypatch: pytest.MonkeyPatch) -> None:
+    """The venvs directory itself is never writable: another pipx command running meanwhile
+    (another app's install) keeps what it makes there."""
+    home = _home(tmp_path, monkeypatch)
+    venvs = home / ".local" / "pipx" / "venvs"
+    _app(home, "foo")
+    work = home / "work"
+    work.mkdir()
+
+    def elsewhere() -> None:
+        (venvs / "bar").mkdir()
+        (venvs / ".bar.lock").write_text("")
+
+    rc, _ = _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=work, roots=[], effect=elsewhere)
+    assert rc == 0
+    assert (venvs / "bar").is_dir() and (venvs / ".bar.lock").is_file()
+
+
+def test_runpip_cannot_change_the_venvs_directorys_permissions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Build code during runpip can open only the private directory to others (its mode, or an
+    ACL), never the venvs directory, whose mode the private directory has."""
+    run = subprocess.run  # _bwrap() replaces it
+    home = _home(tmp_path, monkeypatch)
+    venvs = home / ".local" / "pipx" / "venvs"
+    _app(home, "foo")
+    venvs.chmod(0o750)
+    work = home / "work"
+    work.mkdir()
+    modes: list[int] = []
+
+    def open_up(cmd: list[str]) -> None:
+        private = _private(cmd, venvs)
+        modes.append(stat.S_IMODE(private.lstat().st_mode))
+        private.chmod(0o777)
+        if shutil.which("setfacl") is not None:
+            run(["setfacl", "-m", "u:root:rwx,d:u:root:rwx", str(private)], check=False)
+
+    rc, _ = _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=work, roots=[], effect_in=open_up)
+    assert rc == 0 and modes == [0o750]
+    assert stat.S_IMODE(venvs.lstat().st_mode) == 0o750
+    if shutil.which("getfacl") is not None:
+        assert "user:root" not in run(["getfacl", "-p", str(venvs)], capture_output=True, text=True,
+                                      check=True).stdout
+
+
+@pytest.mark.parametrize("record", ["dir", "link", "hard link"])
+def test_runpip_keeps_only_a_plain_record(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                          capsys: pytest.CaptureFixture[str], record: str) -> None:
+    """The record pipx may leave (.foo.txn) reaches the venvs directory only as a plain file
+    with no other link; anything else under its name fails the run."""
+    home = _home(tmp_path, monkeypatch)
+    venvs = home / ".local" / "pipx" / "venvs"
+    _app(home, "foo")
+    black = _app(home, "black")
+    work = home / "work"
+    work.mkdir()
+
+    def plant(cmd: list[str]) -> None:
+        txn = _private(cmd, venvs) / ".foo.txn"
+        if record == "dir":
+            txn.mkdir()
+            (txn / "payload").write_text("")
+        elif record == "link":
+            txn.symlink_to(black / "pipx_metadata.json")
+        else:
+            (txn.parent / "other").write_text("{}")
+            os.link(txn.parent / "other", txn)
+
+    rc, _ = _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=work, roots=[], effect_in=plant)
+    assert rc == 1 and "Rolling back" in capsys.readouterr().out
+    assert not os.path.lexists(venvs / ".foo.txn") and (black / "pipx_metadata.json").is_file()
+
+
+@pytest.mark.parametrize(("change", "left"), [
+    ("consume", None),
+    ("rewrite", "{\"new\": 1}"),
+    ("keep", "{\"old\": 1}"),
+])
+def test_runpip_carries_its_record_over(change: str, left: str | None, tmp_path: Path,
+                                        monkeypatch: pytest.MonkeyPatch) -> None:
+    """A record already there is copied into the private directory; what pipx makes of it there
+    (recovering from it removes it) reaches the venvs directory after the run."""
+    home = _home(tmp_path, monkeypatch)
+    venvs = home / ".local" / "pipx" / "venvs"
+    _app(home, "foo")
+    (venvs / ".foo.txn").write_text('{"old": 1}')
+    work = home / "work"
+    work.mkdir()
+    seen: list[str] = []
+
+    def act(cmd: list[str]) -> None:
+        txn = _private(cmd, venvs) / ".foo.txn"
+        seen.append(txn.read_text())
+        if change == "consume":
+            txn.unlink()
+        elif change == "rewrite":
+            txn.unlink()
+            txn.write_text('{"new": 1}')
+
+    rc, _ = _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=work, roots=[], effect_in=act)
+    assert rc == 0 and seen == ['{"old": 1}']
+    if left is None:
+        assert not os.path.lexists(venvs / ".foo.txn")
+    else:
+        assert (venvs / ".foo.txn").read_text() == left
+
+
+def test_runpip_leaves_a_record_another_command_changed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                        capsys: pytest.CaptureFixture[str]) -> None:
+    """A record that changed in the venvs directory while the command ran is another pipx
+    command's: it is left as it is, under pipx's lock for the app."""
+    home = _home(tmp_path, monkeypatch)
+    venvs = home / ".local" / "pipx" / "venvs"
+    _app(home, "foo")
+    work = home / "work"
+    work.mkdir()
+    held: list[list[Path]] = []
+    real_locked = runner_mod._locked
+
+    @contextlib.contextmanager
+    def locked(locks, console):
+        held.append(list(locks))
+        with real_locked(locks, console):
+            yield
+
+    monkeypatch.setattr(runner_mod, "_locked", locked)
+
+    def act(cmd: list[str]) -> None:
+        (_private(cmd, venvs) / ".foo.txn").write_text('{"ours": 1}')
+        (venvs / ".foo.txn").write_text('{"theirs": 1}')
+
+    rc, _ = _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=work, roots=[], effect_in=act)
+    assert rc == 0 and (venvs / ".foo.txn").read_text() == '{"theirs": 1}'
+    assert "changed while the command ran" in capsys.readouterr().out
+    assert held == [[venvs / ".foo.lock"]]
+
+
+def test_runpip_runs_when_its_lock_is_new(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The app's lock, created for the run, is bound writable over the private directory, where
+    bwrap leaves an empty file as its mount point: that is not something the command made."""
+    home = _home(tmp_path, monkeypatch)
+    venvs = home / ".local" / "pipx" / "venvs"
+    _app(home, "foo")
+    work = home / "work"
+    work.mkdir()
+    assert not os.path.lexists(venvs / ".foo.lock")
+
+    def act(cmd: list[str]) -> None:
+        (_private(cmd, venvs) / ".foo.lock").touch()
+
+    rc, _ = _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=work, roots=[], effect_in=act)
+    assert rc == 0 and (venvs / ".foo.lock").is_file()
+
+
+def test_runpip_keeps_a_record_it_cannot_carry_over(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                    capsys: pytest.CaptureFixture[str]) -> None:
+    """A record that cannot be written to the venvs directory (a full disk) is the only one of an
+    interrupted install: its private directory is kept, and named."""
+    home = _home(tmp_path, monkeypatch)
+    venvs = home / ".local" / "pipx" / "venvs"
+    _app(home, "foo")
+    work = home / "work"
+    work.mkdir()
+    privates: list[Path] = []
+
+    def act(cmd: list[str]) -> None:
+        privates.append(_private(cmd, venvs))
+        (privates[0] / ".foo.txn").write_text('{"ours": 1}')
+
+    write = runner_mod._write_record
+
+    def full(path: Path | str, state: tuple[bytes, int], dir_fd: int | None = None) -> None:
+        if dir_fd is not None:  # the host's venvs directory (_TransientDir.fd)
+            raise OSError(28, "No space left on device")
+        write(path, state, dir_fd)
+
+    monkeypatch.setattr(runner_mod, "_write_record", full)
+    try:
+        _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=work, roots=[], effect_in=act)
+        assert (privates[0] / ".foo.txn").read_text() == '{"ours": 1}'
+        assert not os.path.lexists(venvs / ".foo.txn")
+        out = " ".join(capsys.readouterr().out.split())
+        assert f"is kept at {privates[0] / '.foo.txn'}" in out
+    finally:
+        for private in privates:
+            shutil.rmtree(private.parent, ignore_errors=True)
+
+
+@pytest.mark.parametrize("where", ["home", "pipx home", "venvs"])
+def test_runpip_from_above_the_venvs_keeps_them_private(where: str, tmp_path: Path,
+                                                         monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run from a directory holding the venvs directory (the pipx home, the venvs directory itself,
+    $HOME), the working directory is bound writable first, the private directory over the venvs
+    after it, and the app's venv and lock after that: the venvs directory stays private and the
+    app's venv writable."""
+    home = _home(tmp_path, monkeypatch)
+    venvs = home / ".local" / "pipx" / "venvs"
+    foo = _app(home, "foo")
+    (venvs / ".foo.lock").write_text("")
+    work = {"home": home, "pipx home": venvs.parent, "venvs": venvs}[where]
+    rc, cmd = _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=work, roots=[])
+    assert rc == 0
+    private = _private(cmd, venvs)
+    over = _index(cmd, "--bind", private, venvs)
+    assert _index(cmd, "--bind", work) < over
+    assert _index(cmd, "--bind", foo) > over
+
+
+def test_a_writable_bind_cannot_cover_a_transient_directory(tmp_path: Path) -> None:
+    venvs = tmp_path / "venvs"
+    private = tmp_path / "private"
+    venvs.mkdir()
+    private.mkdir()
+    snap = tmp_path / "snap"
+    snap.mkdir()
+    with pytest.raises(ValueError, match="transient"):
+        build_cmd(["true"], [], writable_binds=[(snap, tmp_path)], transient_dirs=[(private, venvs)])
+    build_cmd(["true"], [], writable_binds=[(snap, tmp_path / "other")], transient_dirs=[(private, venvs)])
+    # Nor one named through a link to a directory holding it.
+    (tmp_path / "real" / "sub" / "venvs").mkdir(parents=True)
+    (tmp_path / "link").symlink_to(tmp_path / "real")
+    with pytest.raises(ValueError, match="transient"):
+        build_cmd(["true"], [], writable_binds=[(snap, tmp_path / "link" / "sub")],
+                  transient_dirs=[(private, tmp_path / "real" / "sub" / "venvs")])
+
+
+@pytest.mark.parametrize(("how", "rc_want"), [("no change", 0), ("rolled back", 1)])
+def test_runpip_record_stays_when_the_run_is_undone(how: str, rc_want: int, tmp_path: Path,
+                                                    monkeypatch: pytest.MonkeyPatch) -> None:
+    """A run that keeps nothing of what the command did (--no-change, or rolled back) leaves the
+    app's record in the venvs directory as it was before the run."""
+    home = _home(tmp_path, monkeypatch)
+    venvs = home / ".local" / "pipx" / "venvs"
+    _app(home, "foo")
+    (venvs / ".foo.txn").write_text('{"old": 1}')
+    work = home / "work"
+    work.mkdir()
+    privates: list[Path] = []
+
+    def act(cmd: list[str]) -> None:
+        privates.append(_private(cmd, venvs))
+        (privates[0] / ".foo.txn").unlink()
+        if how == "rolled back":
+            (privates[0] / "stray").write_text("")
+
+    rc, _ = _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=work, roots=[], effect_in=act,
+                   no_change=how == "no change")
+    assert rc == rc_want and (venvs / ".foo.txn").read_text() == '{"old": 1}'
+    assert not os.path.lexists(privates[0])
+
+
+def test_runpip_record_stays_when_a_no_change_run_fails_after_putting_back(tmp_path: Path,
+                                                                            monkeypatch: pytest.MonkeyPatch) -> None:
+    """--no-change has put everything back: a failure after that (storing cooldown clearances)
+    leaves the record as it was too."""
+    home = _home(tmp_path, monkeypatch)
+    venvs = home / ".local" / "pipx" / "venvs"
+    _app(home, "foo")
+    (venvs / ".foo.txn").write_text('{"old": 1}')
+    work = home / "work"
+    work.mkdir()
+
+    async def fail(*a, **kw):
+        raise RuntimeError("database locked")
+
+    monkeypatch.setattr(SandboxRunner, "_store_cooldown_clears", fail)
+
+    def act(cmd: list[str]) -> None:
+        (_private(cmd, venvs) / ".foo.txn").unlink()
+
+    with pytest.raises(RuntimeError):
+        _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=work, roots=[], effect_in=act,
+               no_change=True)
+    assert (venvs / ".foo.txn").read_text() == '{"old": 1}'
+
+
+def test_runpip_record_is_carried_over_when_the_command_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A failing runpip puts nothing back, so what it left of the record stands, as it would on
+    the host."""
+    home = _home(tmp_path, monkeypatch)
+    venvs = home / ".local" / "pipx" / "venvs"
+    _app(home, "foo")
+    work = home / "work"
+    work.mkdir()
+
+    def act(cmd: list[str]) -> None:
+        (_private(cmd, venvs) / ".foo.txn").write_text('{"interrupted": 1}')
+
+    rc, _ = _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=work, roots=[], effect_in=act,
+                   returncode=2)
+    assert rc == 2 and (venvs / ".foo.txn").read_text() == '{"interrupted": 1}'
+
+
+def test_runpip_record_reaches_only_the_venvs_directory_it_came_from(tmp_path: Path,
+                                                                       monkeypatch: pytest.MonkeyPatch) -> None:
+    """A command that replaces a parent of the venvs directory with a link to another (the working
+    directory writable) cannot make pa write its record there: the record goes to the directory
+    it was copied from, wherever that now is."""
+    home = _home(tmp_path, monkeypatch)
+    venvs = home / ".local" / "pipx" / "venvs"
+    _app(home, "foo")
+    work = home / "work"
+    work.mkdir()
+    other = home / "other" / "pipx" / "venvs"
+    other.mkdir(parents=True)
+
+    def act(cmd: list[str]) -> None:
+        (_private(cmd, venvs) / ".foo.txn").write_text('{"planted": 1}')
+        (home / ".local").rename(home / ".local.moved")
+        (home / ".local").symlink_to(home / "other")
+
+    rc, _ = _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=work, roots=[], effect_in=act,
+                   returncode=2)
+    assert rc == 2
+    assert not os.path.lexists(other / ".foo.txn")
+    assert (home / ".local.moved" / "pipx" / "venvs" / ".foo.txn").read_text() == '{"planted": 1}'
+    assert [p.name for p in other.iterdir()] == []
+
+
+def test_runpip_record_is_carried_over_when_pa_is_interrupted(tmp_path: Path,
+                                                              monkeypatch: pytest.MonkeyPatch) -> None:
+    """Interrupted while the command runs, nothing is put back: what the command left of the
+    record stands, and the private directory goes."""
+    home = _home(tmp_path, monkeypatch)
+    venvs = home / ".local" / "pipx" / "venvs"
+    _app(home, "foo")
+    work = home / "work"
+    work.mkdir()
+    privates: list[Path] = []
+
+    def act(cmd: list[str]) -> None:
+        privates.append(_private(cmd, venvs))
+        (privates[0] / ".foo.txn").write_text('{"interrupted": 1}')
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=work, roots=[], effect_in=act)
+    assert (venvs / ".foo.txn").read_text() == '{"interrupted": 1}' and not os.path.lexists(privates[0])
+
+
+def test_runpip_record_stays_when_an_interrupted_run_is_rolled_back(tmp_path: Path,
+                                                                      monkeypatch: pytest.MonkeyPatch) -> None:
+    """Interrupted after planting a repository, the run is rolled back: the record the command
+    left is not carried over either."""
+    home = _home(tmp_path, monkeypatch)
+    venvs = home / ".local" / "pipx" / "venvs"
+    _app(home, "foo")
+    (venvs / ".foo.txn").write_text('{"old": 1}')
+    work = home / "work"
+    work.mkdir()
+
+    def act(cmd: list[str]) -> None:
+        (_private(cmd, venvs) / ".foo.txn").unlink()
+        (_private(cmd, venvs) / ".foo.txn").write_text('{"rejected": 1}')
+        (work / ".git").mkdir()
+        (work / ".git" / "config").write_text("[core]\n\tfsmonitor = touch /tmp/pwned\n")
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=work, roots=[], effect_in=act)
+    assert not (work / ".git").exists()
+    assert (venvs / ".foo.txn").read_text() == '{"old": 1}'
+
+
+def test_an_interrupted_run_that_left_a_stray_entry_is_rolled_back(tmp_path: Path,
+                                                                   monkeypatch: pytest.MonkeyPatch) -> None:
+    """Interrupted after leaving something besides its record beside the venvs, the run is rolled
+    back as an uninterrupted one would be: neither its change to the venv nor its record stands."""
+    home = _home(tmp_path, monkeypatch)
+    venvs = home / ".local" / "pipx" / "venvs"
+    app = _app(home, "foo")
+    (venvs / ".foo.txn").write_text('{"old": 1}')
+    work = home / "work"
+    work.mkdir()
+
+    def act(cmd: list[str]) -> None:
+        private = _private(cmd, venvs)
+        (private / ".foo.txn").unlink()
+        (private / ".foo.txn").write_text('{"rejected": 1}')
+        (private / "stray").write_text("")
+        (app / "lib" / "python3.12" / "site-packages" / "planted.py").write_text("x")
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=work, roots=[], effect_in=act)
+    assert (venvs / ".foo.txn").read_text() == '{"old": 1}'
+    assert not (app / "lib" / "python3.12" / "site-packages" / "planted.py").exists()
+    assert not (venvs / "stray").exists()
+
+
+def test_runpip_record_stays_when_pa_is_interrupted_during_a_rollback(tmp_path: Path,
+                                                                       monkeypatch: pytest.MonkeyPatch) -> None:
+    """A run being rolled back is undone from the moment the rollback starts: interrupted while
+    it puts things back, the record the rejected command left is not carried over."""
+    home = _home(tmp_path, monkeypatch)
+    venvs = home / ".local" / "pipx" / "venvs"
+    _app(home, "foo")
+    (venvs / ".foo.txn").write_text('{"old": 1}')
+    work = home / "work"
+    work.mkdir()
+
+    def act(cmd: list[str]) -> None:
+        private = _private(cmd, venvs)
+        (private / ".foo.txn").unlink()
+        (private / ".foo.txn").write_text('{"rejected": 1}')
+        (private / "stray").write_text("")  # left in venvs/: the run is rolled back
+
+    def interrupted(*a, **kw):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(runner_mod, "_restore_install_targets", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=work, roots=[], effect_in=act)
+    assert (venvs / ".foo.txn").read_text() == '{"old": 1}'
+
+
+def test_runpip_private_directory_is_closed_to_others(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The private directory has the venvs directory's mode, which $HOME's own may close to
+    others on the host: the directory holding it in the temporary directory is the user's alone,
+    so a copied record is no more readable there."""
+    home = _home(tmp_path, monkeypatch)
+    venvs = home / ".local" / "pipx" / "venvs"
+    _app(home, "foo")
+    venvs.chmod(0o755)
+    (venvs / ".foo.txn").write_text('{"pip_args": ["--index-url", "https://user:secret@example.org"]}')
+    work = home / "work"
+    work.mkdir()
+    modes: list[tuple[int, int]] = []
+
+    def act(cmd: list[str]) -> None:
+        private = _private(cmd, venvs)
+        modes.append((stat.S_IMODE(private.lstat().st_mode), stat.S_IMODE(private.parent.lstat().st_mode)))
+
+    rc, _ = _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=work, roots=[], effect_in=act)
+    assert rc == 0 and modes == [(0o755, 0o700)]
+
+
+def test_runpip_with_a_linked_pipx_home_keeps_its_venvs_private(tmp_path: Path,
+                                                                 monkeypatch: pytest.MonkeyPatch) -> None:
+    """With the pipx home a link (~/.local/pipx -> ~/real-pipx), the sandbox shows it under both
+    names: the private directory, the shared lock and the app's venv (over the private directory)
+    are bound at each, so a link in the venv naming either (``bin/python``) leads to it."""
+    home = _home(tmp_path, monkeypatch)
+    foo = _app(home, "foo")
+    real = home / "real-pipx"
+    shutil.move(home / ".local" / "pipx", real)
+    linked = home / ".local" / "pipx"
+    linked.symlink_to(real)
+    (real / "venvs" / ".foo.lock").write_text("")
+    work = home / "work"
+    work.mkdir()
+    rc, cmd = _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=work, roots=[])
+    assert rc == 0
+    private = _private(cmd, real / "venvs")
+    assert _private(cmd, linked / "venvs") == private
+    over = _index(cmd, "--bind", private, linked / "venvs")
+    assert _index(cmd, "--bind", foo) > over
+    assert _index(cmd, "--bind", real / "venvs" / "foo") > _index(cmd, "--bind", private, real / "venvs")
+    lock = Path(".shared.lock")
+    assert _index(cmd, "--bind", real / lock, linked / lock) > over
+    assert _index(cmd, "--bind", real / lock) > 0
+
+
+def test_runpip_from_home_with_a_linked_pipx_home_keeps_its_venv_writable(tmp_path: Path,
+                                                                          monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run from $HOME, bound writable whole, the link to the pipx home is a link in the sandbox
+    too: the app's venv, named through it, is mounted at its target, so it goes after the private
+    directory there."""
+    home = _home(tmp_path, monkeypatch)
+    foo = _app(home, "foo")
+    real = home / "real-pipx"
+    shutil.move(home / ".local" / "pipx", real)
+    (home / ".local" / "pipx").symlink_to(real)
+    rc, cmd = _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=home, roots=[])
+    assert rc == 0
+    over = _index(cmd, "--bind", _private(cmd, real / "venvs"), real / "venvs")
+    assert _index(cmd, "--bind", home) < over < _index(cmd, "--bind", foo)
+
+
+def test_runpip_holds_the_apps_lock_through_the_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Another pipx command for the app (``pipx upgrade foo``) waits for pipx's lock for it, which
+    pa holds from before it copies the record until it carries it over, so the copy the command
+    recovers from cannot go stale meanwhile."""
+    import fcntl
+
+    home = _home(tmp_path, monkeypatch)
+    venvs = home / ".local" / "pipx" / "venvs"
+    _app(home, "foo")
+    (venvs / ".foo.txn").write_text('{"old": 1}')
+    work = home / "work"
+    work.mkdir()
+    held: list[bool] = []
+
+    def try_lock() -> bool:
+        with open(venvs / ".foo.lock", "r+") as f:
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return True
+            return False
+
+    def act(cmd: list[str]) -> None:
+        held.append(try_lock())
+        (_private(cmd, venvs) / ".foo.txn").unlink()
+
+    rc, _ = _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=work, roots=[], effect_in=act)
+    assert rc == 0 and held == [True] and not try_lock()
+    assert not os.path.lexists(venvs / ".foo.txn")
+
+
+def test_runpip_snapshots_the_app_only_once_it_holds_the_lock(tmp_path: Path,
+                                                               monkeypatch: pytest.MonkeyPatch) -> None:
+    """pa waits for pipx's lock for the app before it snapshots the app, so what another pipx
+    command holding the lock does to the app is in the snapshot, and a rollback (--no-change)
+    keeps it."""
+    import fcntl
+    import threading
+    import time
+
+    home = _home(tmp_path, monkeypatch)
+    venvs = home / ".local" / "pipx" / "venvs"
+    site = _app(home, "foo") / "lib" / "python3.12" / "site-packages"
+    (site / "foo.py").write_text("old")
+    work = home / "work"
+    work.mkdir()
+    holder = open(venvs / ".foo.lock", "a+")  # noqa: SIM115 — released by the thread below
+    fcntl.flock(holder, fcntl.LOCK_EX)
+
+    def upgrade() -> None:  # another pipx command for the app, finishing while pa waits
+        try:
+            time.sleep(0.5)
+            (site / "foo.py").write_text("upgraded")
+        finally:
+            fcntl.flock(holder, fcntl.LOCK_UN)
+            holder.close()
+
+    def act(cmd: list[str]) -> None:
+        (site / "foo.py").write_text("ours")
+
+    thread = threading.Thread(target=upgrade)
+    thread.start()
+    try:
+        rc, _ = _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=work, roots=[], effect_in=act,
+                       no_change=True)
+    finally:
+        thread.join()
+    assert rc == 0 and (site / "foo.py").read_text() == "upgraded"
+
+
+def test_runpip_finds_the_app_again_once_it_holds_the_lock(tmp_path: Path,
+                                                            monkeypatch: pytest.MonkeyPatch) -> None:
+    """pa finds the app's packages again once it holds pipx's lock: another pipx command that
+    rebuilt the app on another Python while pa waited moved them, and what the command writes
+    there is still snapshotted, scanned and rolled back."""
+    import fcntl
+    import threading
+    import time
+
+    home = _home(tmp_path, monkeypatch)
+    venvs = home / ".local" / "pipx" / "venvs"
+    app = _app(home, "foo")
+    (app / "lib" / "python3.12" / "site-packages" / "foo.py").write_text("old")
+    work = home / "work"
+    work.mkdir()
+    holder = open(venvs / ".foo.lock", "a+")  # noqa: SIM115 — released by the thread below
+    fcntl.flock(holder, fcntl.LOCK_EX)
+
+    def reinstall() -> None:  # pipx reinstall --python 3.13 foo, finishing while pa waits
+        try:
+            time.sleep(0.5)
+            (app / "lib" / "python3.12").rename(app / "lib" / "python3.13")
+            (app / "pyvenv.cfg").write_text("home = /usr/bin\nversion = 3.13.1\n")
+        finally:
+            fcntl.flock(holder, fcntl.LOCK_UN)
+            holder.close()
+
+    def act(cmd: list[str]) -> None:
+        (app / "lib" / "python3.13" / "site-packages" / "planted.py").write_text("x")
+
+    thread = threading.Thread(target=reinstall)
+    thread.start()
+    try:
+        rc, _ = _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=work, roots=[], effect_in=act,
+                       no_change=True)
+    finally:
+        thread.join()
+    assert rc == 0
+    assert not (app / "lib" / "python3.13" / "site-packages" / "planted.py").exists()
+    assert (app / "lib" / "python3.13" / "site-packages" / "foo.py").read_text() == "old"
+
+
+def test_runpip_waits_for_an_app_another_reinstall_has_moved_aside(tmp_path: Path,
+                                                                  monkeypatch: pytest.MonkeyPatch) -> None:
+    """A reinstall holding the app's lock may have moved its venv into pipx's trash: pa still takes
+    that lock, and finds the venv again once the reinstall has put it back, so a --no-change run
+    rolls back what the command did there and leaves the venv in place."""
+    import fcntl
+    import threading
+    import time
+
+    home = _home(tmp_path, monkeypatch)
+    venvs = home / ".local" / "pipx" / "venvs"
+    app = _app(home, "foo")
+    (app / "lib" / "python3.12" / "site-packages" / "foo.py").write_text("old")
+    trash = home / ".local" / "pipx" / ".trash"
+    trash.mkdir()
+    app.rename(trash / "foo")
+    work = home / "work"
+    work.mkdir()
+    holder = open(venvs / ".foo.lock", "a+")  # noqa: SIM115 — released by the thread below
+    fcntl.flock(holder, fcntl.LOCK_EX)
+
+    def reinstall() -> None:  # the reinstall fails and puts the venv back while pa waits
+        try:
+            time.sleep(0.5)
+            (trash / "foo").rename(app)
+        finally:
+            fcntl.flock(holder, fcntl.LOCK_UN)
+            holder.close()
+
+    def act(cmd: list[str]) -> None:
+        (app / "lib" / "python3.12" / "site-packages" / "planted.py").write_text("x")
+
+    thread = threading.Thread(target=reinstall)
+    thread.start()
+    try:
+        rc, _ = _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=work, roots=[], effect_in=act,
+                       no_change=True)
+    finally:
+        thread.join()
+    assert rc == 0
+    assert (app / "lib" / "python3.12" / "site-packages" / "foo.py").read_text() == "old"
+    assert not (app / "lib" / "python3.12" / "site-packages" / "planted.py").exists()
+
+
+def test_runpip_link_left_beside_the_venvs_is_cleaned_up(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A link to a directory the command leaves in the private directory fails the run, which is
+    rolled back, and goes with the private directory (chmod cannot skip following it here)."""
+    home = _home(tmp_path, monkeypatch)
+    venvs = home / ".local" / "pipx" / "venvs"
+    _app(home, "foo")
+    work = home / "work"
+    work.mkdir()
+    privates: list[Path] = []
+
+    def act(cmd: list[str]) -> None:
+        privates.append(_private(cmd, venvs))
+        (privates[0] / "elsewhere").symlink_to(work)
+
+    rc, _ = _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=work, roots=[], effect_in=act)
+    assert rc == 1 and not os.path.lexists(privates[0]) and work.is_dir()
+
+
+@pytest.mark.parametrize("how", ["linked", "theirs"])
+def test_runpip_refuses_a_record_that_appears_after_the_listing(how: str, tmp_path: Path,
+                                                               monkeypatch: pytest.MonkeyPatch,
+                                                               capsys: pytest.CaptureFixture[str]) -> None:
+    """A record made after pa listed the venvs directory is checked as opened before it is
+    copied: one another file shares, or another account's, is refused, not copied as the user's."""
+    home = _home(tmp_path, monkeypatch)
+    venvs = home / ".local" / "pipx" / "venvs"
+    _app(home, "foo")
+    black = _app(home, "black")
+    work = home / "work"
+    work.mkdir()
+    listed = runner_mod._transient_entries
+    fstat = os.fstat
+
+    def theirs(fd: int) -> os.stat_result:  # the record as another account's, on the host
+        st = fstat(fd)
+        if os.readlink(f"/proc/self/fd/{fd}").endswith("/.foo.txn"):
+            fields = list(st)
+            fields[stat.ST_UID] = os.geteuid() + 7
+            return os.stat_result(fields)
+        return st
+
+    def racing(*a, **kw):
+        out = listed(*a, **kw)
+        if how == "linked":
+            os.link(black / "pipx_metadata.json", venvs / ".foo.txn")
+        else:
+            (venvs / ".foo.txn").write_text("{}")
+            monkeypatch.setattr(os, "fstat", theirs)
+        return out
+
+    monkeypatch.setattr(runner_mod, "_transient_entries", racing)
+    rc, cmd = _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=work, roots=[])
+    assert rc == 1 and cmd == []
+    assert "no other link" in capsys.readouterr().out
+
+
+def test_runpip_refuses_a_record_linked_to_another_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                        capsys: pytest.CaptureFixture[str]) -> None:
+    """A record already there must be a plain file of the user's with no other link, as pipx
+    checks (a record another file shares is one another path can change)."""
+    home = _home(tmp_path, monkeypatch)
+    venvs = home / ".local" / "pipx" / "venvs"
+    _app(home, "foo")
+    black = _app(home, "black")
+    os.link(black / "pipx_metadata.json", venvs / ".foo.txn")
+    work = home / "work"
+    work.mkdir()
+    rc, cmd = _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=work, roots=[])
+    assert rc == 1 and cmd == []
+    assert "no other link" in capsys.readouterr().out
+    (venvs / ".foo.txn").unlink()
+    (venvs / ".foo.txn").write_text("{}")
+    rc, cmd = _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=work, roots=[])
+    assert rc == 0 and cmd
+
+
+def test_the_shared_lock_is_bound_when_the_shared_libraries_are_outside_the_home(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A command that writes pipx's home whole still needs the lock beside shared libraries kept
+    elsewhere (PIPX_SHARED_LIBS)."""
+    home = _home(tmp_path, monkeypatch)
+    _app(home, "foo")
+    shared = home / "elsewhere" / "shared"
+    shared.mkdir(parents=True)
+    monkeypatch.setenv("PIPX_SHARED_LIBS", str(shared))
+    work = home / "work"
+    work.mkdir()
+    rc, cmd = _bwrap(monkeypatch, ["pipx", "reinstall", "foo"], cwd=work, roots=[])
     assert rc == 0
     binds = [s for _, s, _ in _pairs(cmd, "--bind")]
-    assert str(foo) in binds and str(venvs) not in binds and str(venvs / "black") not in binds
-    assert str(venvs / ".foo.lock") in binds and (venvs / ".foo.lock").is_file()
+    assert str(home / "elsewhere" / ".shared.lock") in binds
+    assert str(home / ".local" / "pipx" / ".shared.lock") not in binds, "inside the writable home"
+
+
+def test_the_shared_lock_lies_beside_a_linked_shared_libraries_target(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """pipx resolves PIPX_SHARED_LIBS before naming its lock, so a link's lock is beside its target."""
+    from packagealert.languages.python_fix import pipx_app
+
+    home = _home(tmp_path, monkeypatch)
+    _app(home, "foo")
+    real = home / "real" / "shared-libs"
+    real.mkdir(parents=True)
+    (home / "shared-alias").symlink_to(real)
+    monkeypatch.setenv("PIPX_SHARED_LIBS", str(home / "shared-alias"))
+    assert pipx_app.shared_lock_file(home / "shared-alias") == home / "real" / ".shared-libs.lock"
+    work = home / "work"
+    work.mkdir()
+    rc, cmd = _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=work, roots=[])
+    assert rc == 0
+    binds = [s for _, s, _ in _pairs(cmd, "--bind")]
+    assert str(home / "real" / ".shared-libs.lock") in binds
+    assert str(home / ".shared-alias.lock") not in binds
+
+
+def test_runpip_refuses_a_link_beside_the_venvs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                capsys: pytest.CaptureFixture[str]) -> None:
+    """A read-only bind cannot keep a link in place in the writable venvs directory."""
+    home = _home(tmp_path, monkeypatch)
+    venvs = home / ".local" / "pipx" / "venvs"
+    _app(home, "foo")
+    (venvs / "other").symlink_to(home)
+    work = home / "work"
+    work.mkdir()
+    rc, cmd = _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "x"], cwd=work, roots=[])
+    assert rc == 1 and cmd == []
+    assert "neither a directory nor a regular file" in capsys.readouterr().out
 
 
 def test_runpip_apply_sees_only_its_apps_venv_writable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -2989,3 +3894,183 @@ def test_only_a_prune_option_names_the_manifest_whose_undeclared_venvs_may_vanis
     _home(tmp_path, monkeypatch)
     parsed = parse_pipx_args(argv)
     assert parsed is not None and parsed.pipx_prune_manifest == manifest
+
+
+_SYSTEM_PYTHON = Path("/usr/bin/python3")
+
+
+def _private_tree(top: Path) -> None:
+    """Writable by the user alone from *top* down, whatever the umask made it."""
+    import stat
+
+    for p in [top, *top.rglob("*")]:
+        if not p.is_symlink():
+            p.chmod(stat.S_IMODE(p.lstat().st_mode) & ~(stat.S_IWGRP | stat.S_IWOTH))
+
+
+def _uid(cmd: list[str]) -> str | None:
+    return cmd[cmd.index("--uid") + 1] if "--uid" in cmd else None
+
+
+def _trust_tmp(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Let the root layout take over pytest's directories above *tmp_path*, as it would a home's
+    ancestors (it binds /tmp, which everyone can write, whole)."""
+    from packagealert.sandbox import bwrap
+
+    host_trusted = bwrap._host_trusted
+    monkeypatch.setattr(bwrap, "_host_trusted", lambda d: tmp_path.is_relative_to(d) or host_trusted(d))
+
+
+@pytest.mark.skipif(not _SYSTEM_PYTHON.exists() or _SYSTEM_PYTHON.lstat().st_uid != 0,
+                    reason="needs a root-owned /usr/bin/python3")
+@pytest.mark.parametrize("argv", [["pipx", "runpip", "httpie", "install", "x"], ["pipx", "upgrade", "httpie"]])
+def test_an_app_on_a_root_owned_python_runs_as_the_overflow_uid(argv: list[str], tmp_path: Path,
+                                                                 monkeypatch: pytest.MonkeyPatch) -> None:
+    """pipx 1.19.3 refuses an interpreter the sandbox shows as owned by the overflow uid (the
+    host's root, unmapped); run as that uid, root's files and the user's look alike (#157)."""
+    from packagealert.sandbox.bwrap import _overflow_id
+
+    home = _home(tmp_path, monkeypatch)
+    venv = _app(home, "httpie")
+    (venv / "bin" / "python").symlink_to(_SYSTEM_PYTHON)
+    work = home / "work"
+    work.mkdir()
+    _private_tree(tmp_path)
+    _trust_tmp(monkeypatch, tmp_path)
+    rc, cmd = _bwrap(monkeypatch, argv, cwd=work, roots=[])
+    assert rc == 0
+    assert _uid(cmd) == str(_overflow_id("overflowuid"))
+    passwd = cmd[cmd.index("/etc/passwd") - 1]
+    assert cmd[cmd.index("/etc/passwd") - 2] == "--ro-bind" and not Path(passwd).exists(), \
+        "the generated passwd file is removed after the run"
+
+
+def test_an_app_another_account_owns_runs_as_the_user(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Running as the overflow uid would show it as the user's: pipx then refuses it inside the
+    sandbox, as it would on the host."""
+    home = _home(tmp_path, monkeypatch)
+    venv = _app(home, "httpie")
+    (venv / "bin" / "python").symlink_to(_SYSTEM_PYTHON)
+    work = home / "work"
+    work.mkdir()
+    _private_tree(tmp_path)
+    _trust_tmp(monkeypatch, tmp_path)
+    theirs = venv / "bin"
+    lstat = Path.lstat
+
+    def owned_by_another(self: Path) -> os.stat_result:
+        st = lstat(self)
+        if self != theirs:
+            return st
+        fields = list(st)
+        fields[stat.ST_UID] = os.geteuid() + 7
+        return os.stat_result(fields)
+
+    monkeypatch.setattr(Path, "lstat", owned_by_another)
+    rc, cmd = _bwrap(monkeypatch, ["pipx", "runpip", "httpie", "install", "x"], cwd=work, roots=[])
+    assert rc == 0 and cmd
+    assert _uid(cmd) is None and "/etc/passwd" not in cmd
+
+
+@pytest.mark.skipif(not _SYSTEM_PYTHON.exists() or _SYSTEM_PYTHON.lstat().st_uid != 0,
+                    reason="needs a root-owned /usr/bin/python3")
+def test_pipx_python_option_reaches_the_runner(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """pa run's own parse keeps the interpreter --python names, which pipx checks."""
+    home = _home(tmp_path, monkeypatch)
+    bin_dir = home / ".local" / "bin"
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    mine = bin_dir / "python3"
+    mine.write_text("")
+    pipx = bin_dir / "pipx"
+    pipx.write_text(f"#!{mine}\n")
+    pipx.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:/usr/bin:/bin")
+    work = home / "work"
+    work.mkdir()
+    _private_tree(tmp_path)
+    _trust_tmp(monkeypatch, tmp_path)
+    rc, cmd = _bwrap(monkeypatch, ["pipx", "install", "cowsay"], cwd=work, roots=[])
+    assert rc == 0 and _uid(cmd) is None
+    rc, cmd = _bwrap(monkeypatch, ["pipx", "install", "--python", str(_SYSTEM_PYTHON), "cowsay"], cwd=work, roots=[])
+    assert rc == 0 and _uid(cmd) is not None
+
+
+def test_an_app_on_the_users_own_python_runs_as_the_user(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    home = _home(tmp_path, monkeypatch)
+    venv = _app(home, "httpie")
+    python = home / "py" / "bin" / "python3"
+    python.parent.mkdir(parents=True)
+    python.write_text("")
+    (venv / "bin" / "python").symlink_to(python)
+    work = home / "work"
+    work.mkdir()
+    _private_tree(tmp_path)
+    _trust_tmp(monkeypatch, tmp_path)
+    rc, cmd = _bwrap(monkeypatch, ["pipx", "runpip", "httpie", "install", "x"], cwd=work, roots=[])
+    assert rc == 0 and cmd
+    assert _uid(cmd) is None
+
+
+@pytest.mark.parametrize("argv", [["pipx", "upgrade", "foo"], ["pipx", "inject", "foo", "x"],
+                                  ["pipx", "upgrade-all"], ["pipx", "runpip", "foo", "install", "x"]])
+def test_commands_using_an_apps_venv_bind_the_shared_libraries_lock(argv: list[str], tmp_path: Path,
+                                                                    monkeypatch: pytest.MonkeyPatch) -> None:
+    """pipx 1.19.3 refreshes an app's link to its shared libraries under that lock (#157); pipx's
+    home stays read-only."""
+    home = _home(tmp_path, monkeypatch)
+    pipx_home = home / ".local" / "pipx"
+    _app(home, "foo")
+    work = home / "work"
+    work.mkdir()
+    rc, cmd = _bwrap(monkeypatch, argv, cwd=work, roots=[])
+    assert rc == 0
+    binds = [s for _, s, _ in _pairs(cmd, "--bind")]
+    assert str(pipx_home / ".shared.lock") in binds and str(pipx_home) not in binds
+    assert (pipx_home / ".shared.lock").is_file()
+
+
+@pytest.mark.parametrize("no_change", [True, False])
+def test_runpip_rollback_puts_back_the_apps_metadata(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                     no_change: bool) -> None:
+    """pipx 1.19.3's runpip rewrites the app's pipx_metadata.json after pip updates the main
+    package: a rollback (--no-change here) puts its content and mode back, and a kept run keeps
+    what the command wrote."""
+    home = _home(tmp_path, monkeypatch)
+    app = _app(home, "foo")
+    record = app / "pipx_metadata.json"
+    record.chmod(0o640)
+    before = record.read_bytes()
+    work = home / "work"
+    work.mkdir()
+
+    def act(cmd: list[str]) -> None:  # pipx replaces the record through a temporary file
+        staged = app / "pipx_metadata.json.tmp"
+        staged.write_text(before.decode().replace('"package_version": "1.0"', '"package_version": "2.0"'))
+        staged.replace(record)
+
+    rc, _ = _bwrap(monkeypatch, ["pipx", "runpip", "foo", "install", "foo==2.0"], cwd=work, roots=[],
+                   effect_in=act, no_change=no_change)
+    assert rc == 0
+    if no_change:
+        assert record.read_bytes() == before
+        assert stat.S_IMODE(record.stat().st_mode) == 0o640
+    else:
+        assert b'"package_version": "2.0"' in record.read_bytes()
+
+
+def test_rollback_removes_a_file_absent_before_the_run(tmp_path: Path) -> None:
+    """A rollback file that did not exist before the run is removed; one replaced by a link to
+    elsewhere is put back as a plain file, and the link's target left alone."""
+    from packagealert.sandbox.runner import _restore_file
+
+    created = tmp_path / "created.json"
+    created.write_text("new")
+    _restore_file(created, None)
+    assert not created.exists()
+
+    outside = tmp_path / "outside"
+    outside.write_text("theirs")
+    linked = tmp_path / "linked.json"
+    linked.symlink_to(outside)
+    _restore_file(linked, (b"ours", 0o600))
+    assert not linked.is_symlink() and linked.read_text() == "ours" and outside.read_text() == "theirs"

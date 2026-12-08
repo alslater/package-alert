@@ -557,7 +557,15 @@ class LanguageBase(Protocol):
         writable inside the sandbox; snapshot_only_dirs are snapshotted for
         rollback; read_only_over_write are bound read-only over the writable
         mounts (only narrowing them: a path no writable mount shows is left
-        alone). Default returns empty SandboxTargets.
+        alone); owner_checked are the paths the command refuses unless only
+        root and the user can change them, which decide whether it runs as the
+        overflow uid (SANDBOX.md, "Who the command runs as"), and
+        owner_checks_incomplete says the plugin could not list them all (the
+        command then never does); transient_dirs
+        are replaced by private writable directories, with their existing
+        entries read-only, and only what the command leaves of the records in
+        transient_keep reaches them after the run.
+        Default returns empty SandboxTargets.
 
         *parsed* is a ``ParsedInstall`` — see ``post_run_scan_targets`` for
         the available fields.
