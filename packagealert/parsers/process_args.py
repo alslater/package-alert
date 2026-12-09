@@ -5,14 +5,19 @@ import posixpath
 import re
 import shlex
 import urllib.parse
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from types import MappingProxyType
 
 from packagealert.managers import manager_registry_name
-from packagealert.parsers.lockfiles import _is_pylock_filename
+from packagealert.parsers.lockfiles import (
+    _is_pylock_filename,
+    _pip_url,
+    editable_name,
+    exact_pin,
+)
 
 # Matches the leading PEP 508 distribution name (letters, digits, hyphens, underscores, dots).
 _PIP_NAME_RE = re.compile(r"^([A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?)")
@@ -644,6 +649,21 @@ class ParsedInstall:
     # normally) so every existing/third-party parser that doesn't know about
     # this field keeps its current behaviour.
     should_gate: bool = True
+    # True when the command installs a package named without a version constraint at the
+    # newest version its registry publishes (`pip install requests`, `pipx install black`), as
+    # opposed to an update within an existing constraint, an install a constraints file or a
+    # release cut-off on the command line can hold back, or one whose behaviour is not known.
+    installs_newest: bool = False
+    # For each entry of `packages`, whether its spec named no version constraint and the
+    # command installs it at the newest version (PackageSpec.bare); empty when not known.
+    packages_bare: list[bool] = field(default_factory=list)
+    # For each entry of `packages`, the name it is installed under when that differs from its
+    # own (PackageSpec.installed_as, an npm alias), or None; empty when not known.
+    packages_installed_as: list[str | None] = field(default_factory=list)
+    # _bare_key() of each name the command also installs from somewhere other than the
+    # registry (ProcessInstall.installed_elsewhere, or a spec not from it): none of its
+    # requirements is judged at the latest version.
+    installed_elsewhere: list[tuple[str, str]] = field(default_factory=list)
     # True when the command targets the system Python rather than an active
     # venv/conda environment — `uv pip sync`/`uv pip install --system`, or
     # the equivalent UV_SYSTEM_PYTHON env var (uv's own docs: `--system`
@@ -840,27 +860,18 @@ def _parse_pip_spec(spec: str) -> tuple[str, str | None]:
     spec = spec.partition(";")[0].strip()
     # Reject local paths, VCS URLs (scheme-based and scp-style), and direct URLs
     if (
-        spec.startswith((".", "/", "git+", "hg+", "svn+", "bzr+", "file:"))
-        or "://" in spec
+        spec.startswith((".", "/", "git+", "hg+", "svn+", "bzr+"))
+        or _pip_url(spec)  # `http:fork.tar.gz` and `FILE:fork` too
         or _SCP_VCS_RE.match(spec)
     ):
         return "", None
     m = _PIP_NAME_RE.match(spec)
     if not m:
         return "", None
-    name = m.group(1)
-    rest = spec[m.end():].lstrip()
-    # Skip extras e.g. flask[async]
-    if rest.startswith("["):
-        close = rest.find("]")
-        rest = rest[close + 1:].lstrip() if close != -1 else ""
-    # Only extract the version for an exact pin (==), not >=, ~=, !=, etc.
-    version: str | None = None
-    if rest.startswith("==") and not rest.startswith("==="):
-        ver = rest[2:].split(",")[0].strip()
-        if ver:
-            version = ver
-    return name, version
+    # Only an exact pin (`==`, `===`, without a wildcard) gives the version, as in a
+    # requirements file.
+    pin = exact_pin(spec)
+    return (pin[0], pin[1]) if pin else (m.group(1), None)
 
 
 def _is_valid_npm_bare_name(name: str) -> bool:
@@ -977,6 +988,86 @@ def _find_m_pip_args(argv: list[str]) -> list[str] | None:
     return None  # exhausted argv without finding -m pip
 
 
+def _only_neutral_options(
+    tokens: list[str], longs: Collection[str], shorts: str, value_shorts: str,
+) -> bool:
+    """Whether every option in *tokens* is one known not to change which
+    version an installer picks for an unconstrained name: a long option (alone or with
+    ``=value``) in *longs*, and each letter of a short option group in *shorts*, up to the
+    first of *value_shorts*, which takes the rest of the group as its value. Anything else,
+    an unknown option or abbreviation included, may pick another version (a constraints
+    file, a cut-off, an index, a binary preference, pre-releases, a lowest resolution).
+    An option's value, or an operand after ``--``, that looks like an option counts too;
+    that only withholds a claim."""
+    for token in tokens:
+        if not token.startswith("-") or token in ("-", "--"):
+            continue
+        if token.startswith("--"):
+            if token.partition("=")[0] not in longs:
+                return False
+            continue
+        for letter in token[1:]:
+            if letter not in shorts:
+                return False
+            if letter in value_shorts:
+                break
+    return True
+
+
+# Options known not to change which version pip, uv or pipx picks for a name given without a
+# constraint (output, caches, locations, build settings, upgrade and reinstall switches), beyond
+# what any installer does: choosing the interpreter (--python) can rule the newest release out
+# by its requires-python, as running the installer under another Python would, which the report
+# allows for by naming the version judged. Every other option withholds the claim that the
+# newest release is installed, --global-option among them: pip 24.0 then installs no wheel.
+_PIP_NEUTRAL_LONG = frozenset({
+    "--break-system-packages", "--build-constraint", "--cache-dir", "--cert", "--check-build-dependencies",
+    "--client-cert", "--compile", "--config-settings", "--debug", "--default-timeout",
+    "--disable-pip-version-check", "--dry-run", "--editable", "--exists-action", "--force-reinstall",
+    "--help", "--ignore-installed", "--ignore-requires-python", "--isolated",
+    "--keyring-provider", "--local-log", "--log", "--log-file", "--no-build-isolation", "--no-cache-dir",
+    "--no-clean", "--no-color", "--no-compile", "--no-dependencies", "--no-deps", "--no-input",
+    "--no-python-version-warning", "--no-require-hashes", "--no-use-pep517", "--no-user",
+    "--no-warn-conflicts", "--no-warn-script-location", "--only-final", "--prefix", "--progress-bar",
+    "--proxy", "--python", "--quiet", "--report", "--require-hashes", "--require-venv",
+    "--require-virtualenv", "--requirement", "--resume-retries", "--retries", "--root",
+    "--root-user-action", "--source", "--source-dir", "--source-directory", "--src", "--target",
+    "--timeout", "--trusted-host", "--upgrade", "--upgrade-strategy", "--use-pep517", "--user",
+    "--verbose", "--version",
+})
+_PIP_NEUTRAL_SHORT = "qvUItreChV"
+_PIP_VALUE_SHORT = "treC"
+_UV_NEUTRAL_LONG = frozenset({
+    "--all-extras", "--allow-insecure-host", "--allow-python-downloads", "--break-system-packages",
+    "--build-constraint", "--build-constraints", "--build-isolation", "--cache-dir", "--cert", "--color",
+    "--compile", "--compile-bytecode", "--config-setting", "--config-settings", "--config-settings-package",
+    "--deps", "--directory", "--disable-pip-version-check", "--dry-run", "--editable", "--exact", "--extra",
+    "--force", "--force-reinstall", "--from", "--help", "--inexact", "--isolated", "--keyring-provider",
+    "--link-mode", "--managed-python", "--native-tls", "--no-all-extras", "--no-break-system-packages",
+    "--no-build-isolation", "--no-build-isolation-package", "--no-cache", "--no-cache-dir", "--no-color",
+    "--no-compile", "--no-compile-bytecode", "--no-config", "--no-deps", "--no-editable",
+    "--no-editable-package", "--no-exact", "--no-installer-metadata", "--no-managed-python",
+    "--no-native-tls", "--no-offline", "--no-progress", "--no-python-downloads", "--no-refresh",
+    "--no-reinstall", "--no-require-build-hashes", "--no-require-hashes", "--no-sources",
+    "--no-sources-package", "--no-strict", "--no-system", "--no-system-certs", "--no-verify-hashes",
+    "--prefix", "--project", "--python", "--python-fetch", "--python-preference", "--quiet", "--refresh",
+    "--refresh-package", "--reinstall", "--reinstall-package", "--require-build-hashes", "--require-hashes",
+    "--requirement", "--requirements", "--strict", "--system", "--system-certs", "--target",
+    "--trusted-host", "--upgrade", "--user", "--verbose",
+    "--verify-hashes",
+})
+_UV_NEUTRAL_SHORT = "qvUenprtCbh"
+_UV_VALUE_SHORT = "pPrtCbcfiw"
+_PIPX_NEUTRAL_LONG = frozenset({
+    "--app", "--backend", "--editable", "--fetch-missing-python", "--fetch-python", "--force", "--global",
+    "--help", "--include-apps", "--include-deps", "--include-resources-from", "--output", "--python",
+    "--quiet", "--requirement", "--skip-maintenance", "--suffix", "--upgrade", "--upgrade-strategy",
+    "--verbose", "--with-suffix",
+})
+_PIPX_NEUTRAL_SHORT = "qvferh"
+_PIPX_VALUE_SHORT = "r"
+
+
 def parse_pip_args(argv: list[str]) -> ParsedInstall | None:
     if not argv:
         return None
@@ -1051,7 +1142,7 @@ def parse_pip_args(argv: list[str]) -> ParsedInstall | None:
     install_args = _split_short_clusters(
         args[subcmd_idx + 1:], _PIP_VALUE_FLAGS, _PIP_INSTALL_SHORT_OPTIONS, clap=False,
         expand_long=expand)
-    dry_run = False
+    dry_run = local_editable = False
     for pos, arg in enumerate(install_args):
         if arg == "--" and skip_value_for is None:
             # End of options: everything after is a positional (a package).
@@ -1060,8 +1151,13 @@ def parse_pip_args(argv: list[str]) -> ParsedInstall | None:
         if skip_value_for is not None:
             if skip_value_for in ("-r", "--requirement"):
                 req_files.append(arg)
-            elif skip_value_for in ("-e", "--editable") and _is_vcs_editable(arg):
-                packages.append(arg)
+            elif skip_value_for in ("-e", "--editable"):
+                if _is_vcs_editable(arg):
+                    packages.append(arg)
+                # Only a VCS one pip names reaches `packages`, whose name is then installed
+                # elsewhere; any other (a local directory, a file: URL, a VCS URL without
+                # `#egg=`) may be any project.
+                local_editable = local_editable or not (_is_vcs_editable(arg) and editable_name(arg))
             skip_value_for = None
             continue
         if arg == "--dry-run":
@@ -1083,6 +1179,7 @@ def parse_pip_args(argv: list[str]) -> ParsedInstall | None:
             val = arg[len("--editable="):]
             if _is_vcs_editable(val):
                 packages.append(val)
+            local_editable = local_editable or not (_is_vcs_editable(val) and editable_name(val))
             continue
         if arg in _PIP_VALUE_FLAGS:
             skip_value_for = arg
@@ -1098,6 +1195,12 @@ def parse_pip_args(argv: list[str]) -> ParsedInstall | None:
     return ParsedInstall(
         manager="pip", packages=packages, ecosystem="pypi", venv_exe=venv_exe,
         req_files=req_files, should_gate=should_gate, unread_sources=unread_sources,
+        # The general options and the install arguments, abbreviations expanded and short
+        # clusters split (`-qc c.txt`). A source pre-flight does not read counts whatever
+        # the expansion picked (`--g`: --global-option in pip 24.0, --group from 25).
+        # A local editable may be any project, a name the command also installs included.
+        installs_newest=not unread_sources and not local_editable and _only_neutral_options(
+            args[:subcmd_idx] + install_args, _PIP_NEUTRAL_LONG, _PIP_NEUTRAL_SHORT, _PIP_VALUE_SHORT),
     )
 
 
@@ -1302,6 +1405,9 @@ def parse_uv_args(argv: list[str]) -> ParsedInstall | None:
         result.working_dir = _last_flag_value(args, frozenset({"--directory"}))
         if args[i:i + 1] != ["pip"]:
             result.project_dir = _last_flag_value(args, frozenset({"--project"}))
+        # Every option on the line, global ones included (`uv --offline tool install x`).
+        result.installs_newest = result.installs_newest and _only_neutral_options(
+            args, _UV_NEUTRAL_LONG, _UV_NEUTRAL_SHORT, _UV_VALUE_SHORT)
         if result.extra_write_home_dirs and result.working_dir:
             # `uv tool`: uv resolves a relative UV_TOOL_DIR / UV_TOOL_BIN_DIR after
             # --directory moved it (--project does not move it).
@@ -1421,7 +1527,7 @@ def _parse_uv_subcommand(venv_exe: str, args: list[str]) -> ParsedInstall | None
         packages: list[str] = []
         req_files: list[str] = []
         skip_value_for: str | None = None
-        dry_run = system = False
+        dry_run = system = local_editable = False
         unread_sources: list[str] = []
         for pos, arg in enumerate(rest):
             if arg == "--" and skip_value_for is None:
@@ -1430,8 +1536,11 @@ def _parse_uv_subcommand(venv_exe: str, args: list[str]) -> ParsedInstall | None
             if skip_value_for is not None:
                 if skip_value_for in _UV_PIP_REQUIREMENT_FLAGS:
                     req_files.append(arg)
-                elif skip_value_for in ("-e", "--editable") and _is_vcs_editable(arg):
-                    packages.append(arg)
+                elif skip_value_for in ("-e", "--editable"):
+                    if _is_vcs_editable(arg):
+                        packages.append(arg)
+                    # uv never reads `#egg=`; an editable without `name @ url` may be any project.
+                    local_editable = local_editable or not (_is_vcs_editable(arg) and editable_name(arg, egg=False))
                 skip_value_for = None
                 continue
             if arg == "--dry-run":
@@ -1456,6 +1565,8 @@ def _parse_uv_subcommand(venv_exe: str, args: list[str]) -> ParsedInstall | None
                 val = arg[len("--editable="):]
                 if _is_vcs_editable(val):
                     packages.append(val)
+                # uv never reads `#egg=`; an editable without `name @ url` may be any project.
+                local_editable = local_editable or not (_is_vcs_editable(val) and editable_name(val, egg=False))
                 continue
             if arg.partition("=")[0] == "--group":
                 unread_sources.append("--group")
@@ -1472,6 +1583,11 @@ def _parse_uv_subcommand(venv_exe: str, args: list[str]) -> ParsedInstall | None
         return ParsedInstall(
             manager="uv", packages=packages, ecosystem="pypi", venv_exe=venv_exe,
             req_files=req_files, should_gate=should_gate, unread_sources=unread_sources,
+            # Unless an option says otherwise (parse_uv_args()), or a requirements file is one
+            # uv reads as something else (`-r pyproject.toml`, `-` for stdin), not read here, or
+            # a local editable, which may be any project.
+            installs_newest=not local_editable and not any(
+                _uv_reads_as_other_than_requirements(rf) for rf in req_files),
             # The --system option, not an option's value (`-f--system`).
             is_system_python_target=_uv_targets_system_python(["--system"] if system else []),
         )
@@ -1493,6 +1609,8 @@ def _parse_uv_subcommand(venv_exe: str, args: list[str]) -> ParsedInstall | None
             return ParsedInstall(
                 manager="uv", packages=packages, ecosystem="pypi", venv_exe=venv_exe,
                 extra_write_home_dirs=[_uv_tool_dir(), _uv_tool_bin_dir()],
+                # `uv tool upgrade` keeps the constraint the tool was installed with.
+                installs_newest=tool_subcmd == "install",  # unless an option says otherwise
             )
         if tool_subcmd == "run":
             # Executes an already-installed tool — not installing anything.
@@ -2608,6 +2726,11 @@ def parse_pipx_args(argv: list[str], *, with_pip_args: bool = True) -> ParsedIns
         result.pipx_fetch_python = _pipx_fetch_option(args[1:])
         options = args[:args.index("--")] if "--" in args else args  # after --, a package
         result.pipx_creates_envs = args[0] == "install-all" or (args[0] == "upgrade" and "--install" in options)
+        # upgrade and reinstall keep what the app's record says (reinstall its specifiers,
+        # upgrade its cooldown); --pip-args, --cooldown, --index-url, --preinstall and the like
+        # can hold an install back.
+        result.installs_newest = args[0] in ("install", "inject", "upgrade-shared") and _only_neutral_options(
+            options[1:], _PIPX_NEUTRAL_LONG, _PIPX_NEUTRAL_SHORT, _PIPX_VALUE_SHORT)
     return _with_pipx_pip_args(result, args) if result is not None and with_pip_args else result
 
 
@@ -2766,6 +2889,10 @@ def parse_composer_args(argv: list[str]) -> ParsedInstall | None:
         return None
     result, _i = _dispatch_subcommand(args, _composer_consumes, _parse_composer_subcommand)
     if result is not None:
+        # --prefer-lowest installs the lowest version allowed; Symfony reads it anywhere
+        # before `--`, before the command name included.
+        options = args[:args.index("--")] if "--" in args else args
+        result.installs_newest = result.installs_newest and "--prefer-lowest" not in options
         # `-d`/`--working-dir` changes the directory composer runs in,
         # composer.json and composer.lock included.
         result.working_dir = _last_flag_value(args, frozenset({"-d", "--working-dir"}))
@@ -2836,7 +2963,8 @@ def _parse_composer_subcommand(args: list[str]) -> ParsedInstall | None:
         packages = _positionals_by(args[1:], _composer_consumes)
         return ParsedInstall(
             manager="composer", packages=packages, ecosystem="packagist",
-            should_gate=should_gate,
+            # Unless --prefer-lowest, anywhere on the line (parse_composer_args()).
+            should_gate=should_gate, installs_newest=True,
         )
     if subcmd in ("update", "upgrade"):
         # `composer update <pkg>` installs NEWER versions of exactly the named
@@ -3023,6 +3151,9 @@ def parse_yarn_args(argv: list[str]) -> ParsedInstall | None:
         # `--cwd` is the directory yarn runs in, package.json and yarn.lock
         # included.
         result.working_dir = _last_flag_value(args, frozenset({"--cwd"}))
+        # Yarn's offline modes may install a cached release older than the latest.
+        if any(a.partition("=")[0] in ("--offline", "--prefer-offline") for a in args):
+            result.installs_newest = False
     return result
 
 
@@ -3042,12 +3173,12 @@ def _parse_yarn_subcommand(args: list[str]) -> ParsedInstall | None:
         if rest[:1] in (["add"], ["upgrade"]):
             return ParsedInstall(
                 manager="yarn", packages=_positionals_by(rest[1:], _yarn_consumes),
-                ecosystem="npm", global_install=True,
+                ecosystem="npm", global_install=True, installs_newest=rest[:1] == ["add"],
             )
         return None
     if subcmd == "add":
         packages = _positionals_by(args[1:], _yarn_consumes)
-        return ParsedInstall(manager="yarn", packages=packages, ecosystem="npm")
+        return ParsedInstall(manager="yarn", packages=packages, ecosystem="npm", installs_newest=True)
     if subcmd == "upgrade":
         # `yarn upgrade [pkg...]` installs NEWER versions: of the named
         # packages, or of everything.
@@ -3352,18 +3483,27 @@ def parse_npm_args(argv: list[str]) -> ParsedInstall | None:
                   and (k == "registry" or (k.startswith("@") and k.endswith(":registry")))}
     registries.update({k: str(config[k]) for k in ("userconfig", "globalconfig", "prefix") if k in config})
 
-    def result(packages: list[str], lockfile: bool) -> ParsedInstall:
+    def result(packages: list[str], lockfile: bool, *, installs_newest: bool = False) -> ParsedInstall:
         return ParsedInstall(
             manager="npm", packages=packages, ecosystem="npm",
             global_install=is_global,
             # A global install's lock file is not the project's.
             is_lockfile_install=lockfile and not is_global,
             should_gate=should_gate, working_dir=working_dir, registries=registries,
+            installs_newest=installs_newest,
         )
 
     if command == "install":
-        # A package-less `install` materialises package-lock.json in full.
-        return result(rest, lockfile=not rest)
+        # A package-less `install` materialises package-lock.json in full. A global install
+        # takes the latest dist-tag unless --tag, --before or --min-release-age says otherwise,
+        # or the cache may answer for the registry (--offline, --prefer-offline, and the
+        # deprecated --cache-min, its alias); a project's keeps the range package.json
+        # already holds for the package (arborist's add-rm-pkg-deps).
+        newest = (is_global and config.get("tag") in (None, "latest") and not config.get("before")
+                  and config.get("min-release-age") is None
+                  and not config.get("offline") and not config.get("prefer-offline")
+                  and config.get("cache-min") is None)
+        return result(rest, lockfile=not rest, installs_newest=newest)
     if command == "ci":
         # `ci` ignores any arguments and installs the lock file exactly —
         # reading them as packages also switched the lock-file scan off.

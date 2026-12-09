@@ -1,6 +1,7 @@
 """`pa scan-tools` (#117): pipx apps and uv tool environments, scanned per tools directory."""
 from __future__ import annotations
 
+import codecs
 import json
 import os
 import shutil
@@ -1066,7 +1067,9 @@ def test_a_dist_info_from_outside_the_tool_is_unchecked(home):
 @pytest.mark.parametrize(("encoding", "prefix", "index", "public"), [
     ("utf-8", "\ufeff", "https://corp.example/simple", False),        # a byte-order mark, which pip drops
     ("utf-16", "", "https://corp.example/simple", False),             # utf-16 writes its own mark
-    ("latin-1", "# -*- coding: latin-1 -*-\n# caf\xe9\n", "https://pypi.org/simple", True),
+    # pip reads it as declared; uv, which pipx may have run, refuses it: which read it is unknown.
+    ("latin-1", "# -*- coding: latin-1 -*-\n# caf\xe9\n", "https://pypi.org/simple", False),
+    ("latin-1", "# -*- coding: latin-1 -*-\n# cafe\n", "https://pypi.org/simple", True),
     # Not UTF-8 and nothing says what: pip guesses the locale's, which cannot be known here.
     ("latin-1", "# caf\xe9\n", "https://pypi.org/simple", False),
     ("utf-8", "", "https://corp.example/simple", False),
@@ -1122,6 +1125,54 @@ def test_pip_follows_one_include_per_line_and_ignores_its_other_options(home):
     _pipx_meta(_venv(root, "app", {"app": "1.0"}), "app", ["-r", str(reqs / "both.txt")])
     [env] = _envs(pt.ToolRoot("pipx", root, True, True))
     assert [p.public for p in env.packages] == [False]
+
+
+def test_requirement_lines_are_joined_and_included_as_pip_reads_them(home):
+    reqs = home / "reqs"
+    (reqs / "deep" / "other").mkdir(parents=True)
+    # pip drops every backslash at a continued line's ends: this is an index option.
+    (reqs / "cont.txt").write_text("\\-i https://corp.example/simple \\\n\n")
+    assert pt._requirements_file_sources(str(reqs / "cont.txt"), budget=[10])[0] == "https://corp.example/simple"
+    # ld/../index.txt: pip 24.0 opens deep/index.txt, pip 26.3 ./index.txt.
+    (reqs / "ld").symlink_to("deep/other")
+    (reqs / "deep" / "index.txt").write_text("--index-url https://pypi.org/simple\n")
+    (reqs / "index.txt").write_text("--index-url https://corp.example/simple\n")
+    (reqs / "top.txt").write_text("-r ld/../index.txt\n")
+    assert pt._requirements_file_sources(str(reqs / "top.txt"), budget=[10]) == (None, pt._Sources(other=True))
+
+
+def test_a_requirements_file_another_encoding_may_read_otherwise_is_unresolved(home):
+    # pip 24.0 decodes it in the locale's encoding, where U+0145's second byte is a line break.
+    reqs = home / "reqs.txt"
+    reqs.write_text("# note \u0145--index-url https://corp.example/simple\n", encoding="utf-8")
+    assert pt._requirements_file_sources(str(reqs), budget=[10]) == (None, pt._Sources(other=True))
+    # uv reads it as UTF-8 only: the line is a comment, and the index stays public.
+    assert pt._requirements_file_sources(str(reqs), budget=[10], pip=False) == (None, pt._Sources())
+
+
+def test_uv_reads_a_requirements_file_as_utf8_whatever_it_declares(home):
+    # pip reads cp037 garbage here; uv reads the index option.
+    reqs = home / "reqs.txt"
+    reqs.write_bytes(b"# coding: cp037\n--index-url https://corp.example/simple\n")
+    assert pt._requirements_file_sources(str(reqs), budget=[10], pip=False) == (
+        "https://corp.example/simple", pt._Sources())
+
+
+@pytest.mark.parametrize(("mark", "encoding"), [
+    (codecs.BOM_UTF8, "utf-8"), (codecs.BOM_UTF16_LE, "utf-16-le"), (codecs.BOM_UTF16_BE, "utf-16-be"),
+])
+def test_uv_reads_a_requirements_file_after_its_byte_order_mark(home, mark, encoding):
+    reqs = home / "reqs.txt"
+    reqs.write_bytes(mark + "--index-url https://corp.example/simple\n".encode(encoding))
+    assert pt._requirements_file_sources(str(reqs), budget=[10], pip=False) == (
+        "https://corp.example/simple", pt._Sources())
+
+
+def test_a_requirements_file_uv_refuses_is_unresolved(home):
+    # Not UTF-8 and no byte-order mark: uv refuses it, so the install read something else.
+    reqs = home / "reqs.txt"
+    reqs.write_bytes(b"requests\n\xff\n--index-url https://pypi.org/simple\n")
+    assert pt._requirements_file_sources(str(reqs), budget=[10], pip=False) == (None, pt._Sources(other=True))
 
 
 def test_an_empty_requirements_index_url_leaves_the_index_as_it_was(home):
@@ -1840,3 +1891,4 @@ def test_a_lib64_link_out_of_the_environment_is_unchecked(home):
     (venv / "lib64").symlink_to(home / "elsewhere")
     envs, unchecked = pt.tool_envs(pt.ToolRoot("pipx", root, True, True))
     assert envs[0].packages == [] and unchecked == [str(venv / "lib64")]
+

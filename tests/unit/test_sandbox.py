@@ -6,6 +6,7 @@ are pure functions (no I/O, no async, no OSV calls).
 from __future__ import annotations
 
 import asyncio
+import codecs
 import json
 import os
 import shutil
@@ -2031,6 +2032,13 @@ class TestReqFileHasSsh:
         inner.write_text("git+ssh://git@github.com/org/lib.git\n")
         outer = tmp_path / "outer.txt"
         outer.write_text("-rinner.txt\n")
+        assert _req_file_has_ssh(outer, set()) is True
+
+    def test_include_named_with_a_hash(self, tmp_path):
+        # pip starts a comment only at a `#` after whitespace.
+        (tmp_path / "a#b.txt").write_text("git+ssh://git@github.com/org/lib.git\n")
+        outer = tmp_path / "outer.txt"
+        outer.write_text("-r a#b.txt  # private\n")
         assert _req_file_has_ssh(outer, set()) is True
 
     def test_no_ssh_in_any_file(self, tmp_path):
@@ -5433,6 +5441,1189 @@ class TestGatesReportKnownVulnerabilities:
         out = capsys.readouterr().out
         assert "15 package(s) have known vulnerabilities" in out
         assert "pkg09 1.0" in out and "pkg10 1.0" not in out and "and 5 more" in out
+
+
+class TestUnpinnedPackagesAreJudgedAtTheInstalledVersion:
+    """An unpinned package is queried without a version, so OSV returns every advisory ever
+    published for it. Its ordinary advisories are judged at the version to be installed, the
+    latest for a bare name, and only a MAL- advisory blocks on the unversioned answer (#164)."""
+
+    OLD = "GHSA-old-0001"
+
+    def _osv(self, answers: dict[tuple[str, str | None], list[str]], degraded: Collection[tuple[str, str | None]] = ()):
+        """(fake_open_db, FakeClient, FakeCache, queries seen): OSV answers *answers*
+        ((name, version) -> advisory ids), degraded for *degraded*."""
+        from packagealert.models.advisories import OsvAdvisory, OsvResult
+
+        seen: list[tuple[str, str, str | None]] = []
+
+        async def fake_open_db(*args, **kwargs):
+            return unittest.mock.AsyncMock()
+
+        class FakeCache:
+            def __init__(self, db, cfg): pass
+            async def get(self, ecosystem, name, version): return None
+            async def set(self, *a): pass
+
+        class FakeClient:
+            def __init__(self, cfg): pass
+            async def batch_query(self, queries):
+                seen.extend(queries)
+                return [
+                    OsvResult(package_name=name, ecosystem=eco, version=version,
+                              advisories=[OsvAdvisory(id=i, summary="") for i in answers.get((name, version), [])],
+                              degraded=(name, version) in degraded)
+                    for eco, name, version in queries
+                ]
+            async def aclose(self): pass
+
+        return fake_open_db, FakeClient, FakeCache, seen
+
+    def _preflight(self, tmp_path, argv, answers, *, latest: str | None = "26.0", degraded=()):
+        fake_open_db, FakeClient, FakeCache, seen = self._osv(answers, degraded)
+        runner = _make_runner()
+        ctx = runner_mod._Context(argv=argv, parsed=runner_mod._try_parse(argv), cwd=tmp_path)
+        fetch = unittest.mock.AsyncMock(return_value=latest)
+        with (
+            unittest.mock.patch("packagealert.storage.db.open_db", fake_open_db),
+            unittest.mock.patch("packagealert.osv.client.OsvClient", FakeClient),
+            unittest.mock.patch("packagealert.osv.cache.OsvCache", FakeCache),
+            unittest.mock.patch("packagealert.sandbox.cooldown.fetch_latest_version", fetch),
+        ):
+            result = asyncio.run(runner._preflight(ctx))
+        return result, seen, fetch
+
+    def test_advisories_on_older_versions_only_are_not_a_warning(self, tmp_path, capsys):
+        # The issue's reproduction: pipx upgrade-shared names pip, unpinned.
+        result, seen, _ = self._preflight(tmp_path, ["pipx", "upgrade-shared"], {("pip", None): [self.OLD]})
+        out = capsys.readouterr().out
+        assert result is True
+        assert ("pypi", "pip", "26.0") in seen
+        assert "known vulnerabilities" not in out and "not checked" not in out
+        assert "pip: no known advisories for the latest version, 26.0" in out
+        # Judged only at the latest version: the installer may still pick an older one.
+        assert "✓ Pre-flight: no malicious packages" in out and "Pre-flight: no known advisories" not in out
+
+    @pytest.mark.parametrize("argv", [["pip", "install", "urllib3[socks]"], ["uv", "pip", "install", "urllib3"],
+                                      ["pipx", "install", "urllib3"], ["uv", "tool", "install", "urllib3"]])
+    def test_a_bare_spec_is_judged_at_the_latest(self, tmp_path, capsys, argv):
+        result, seen, _ = self._preflight(tmp_path, argv, {("urllib3", None): [self.OLD]})
+        assert result is True
+        assert ("pypi", "urllib3", "26.0") in seen
+        assert "urllib3: no known advisories for the latest version, 26.0" in capsys.readouterr().out
+
+    @pytest.mark.parametrize(("argv", "eco", "name", "bare"), [
+        (["npm", "install", "-g", "lodash"], "npm", "lodash", True),
+        (["npm", "install", "-g", "lodash@latest"], "npm", "lodash", True),
+        # A dist-tag keeps its case, and the registry's are case-sensitive: another tag.
+        (["npm", "install", "-g", "lodash@LATEST"], "npm", "lodash", False),
+        (["yarn", "add", "lodash"], "npm", "lodash", True),
+        (["yarn", "global", "add", "lodash"], "npm", "lodash", True),
+        (["yarn", "--prefer-online", "add", "lodash"], "npm", "lodash", True),
+        (["npm", "install", "-g", "--prefer-online", "lodash"], "npm", "lodash", True),
+        # A project install resolves against the lock file and package.json's range.
+        (["npm", "install", "lodash"], "npm", "lodash", False),
+        (["npm", "install", "lodash@^3"], "npm", "lodash", False),
+        (["npm", "install", "lodash@3.x"], "npm", "lodash", False),
+        (["composer", "require", "monolog/monolog"], "packagist", "monolog/monolog", True),
+        (["composer", "require", "monolog/monolog:^2"], "packagist", "monolog/monolog", False),
+    ])
+    def test_npm_and_composer_specs(self, tmp_path, capsys, argv, eco, name, bare):
+        result, seen, fetch = self._preflight(tmp_path, argv, {(name, None): [self.OLD]})
+        out = capsys.readouterr().out
+        assert result is True
+        assert ((eco, name, "26.0") in seen) is bare
+        assert ("have advisories for some versions" in out) is not bare
+        assert fetch.called is bare
+
+    def test_an_affected_latest_version_is_warned_about_by_version(self, tmp_path, capsys):
+        answers = {("pip", None): [self.OLD], ("pip", "26.0"): ["GHSA-new-0002"]}
+        result, _, _ = self._preflight(tmp_path, ["pipx", "upgrade-shared"], answers)
+        out = capsys.readouterr().out
+        assert result is True
+        assert "1 package(s) have known vulnerabilities" in out and "• pip 26.0" in out
+        assert "no known advisories" not in out and "no malicious packages" in out
+
+    def test_a_malicious_advisory_still_blocks_unversioned(self, tmp_path, capsys):
+        result, seen, fetch = self._preflight(tmp_path, ["pip", "install", "evilpkg"],
+                                              {("evilpkg", None): [self.OLD, "MAL-2026-1"]})
+        assert result is False
+        assert "MAL-2026-1" in capsys.readouterr().out
+        assert seen == [("pypi", "evilpkg", None)]
+        fetch.assert_not_called()
+
+    def test_a_malicious_advisory_at_the_latest_version_blocks(self, tmp_path, capsys):
+        answers = {("evilpkg", None): [self.OLD], ("evilpkg", "26.0"): ["MAL-2026-2"]}
+        result, _, _ = self._preflight(tmp_path, ["pip", "install", "evilpkg"], answers)
+        assert result is False
+        assert "MAL-2026-2" in capsys.readouterr().out
+
+    def test_an_unresolved_latest_version_is_not_called_clean(self, tmp_path, capsys):
+        result, seen, _ = self._preflight(tmp_path, ["pipx", "upgrade-shared"], {("pip", None): [self.OLD]},
+                                          latest=None)
+        out = capsys.readouterr().out
+        assert result is True
+        assert seen == [("pypi", "pip", None)]
+        assert "1 package(s) have advisories for some versions" in out and "• pip" in out
+        assert "no known advisories" not in out and "known vulnerabilities" not in out
+        assert "✓ Pre-flight: no malicious packages" in out
+
+    def test_a_degraded_latest_lookup_is_unchecked(self, tmp_path, capsys):
+        result, _, _ = self._preflight(tmp_path, ["pipx", "upgrade-shared"], {("pip", None): [self.OLD]},
+                                       degraded={("pip", "26.0")})
+        out = capsys.readouterr().out
+        assert result is True
+        assert "could not be checked" in out and "✓" not in out and "no known advisories" not in out
+
+    @pytest.mark.parametrize("spec", ["urllib3<2", "urllib3>=1.26", "urllib3~=1.26", "urllib3!=2.0.0"])
+    def test_a_constrained_spec_is_not_judged_at_the_latest(self, tmp_path, capsys, spec):
+        # urllib3<2 installs 1.26.x, not the latest.
+        result, seen, fetch = self._preflight(tmp_path, ["pip", "install", spec], {("urllib3", None): [self.OLD]})
+        out = capsys.readouterr().out
+        assert result is True
+        fetch.assert_not_called()
+        assert seen == [("pypi", "urllib3", None)]
+        assert "have advisories for some versions" in out and "no known advisories" not in out
+
+    def test_requirement_files_say_which_names_are_bare(self, tmp_path, capsys):
+        # Option lines that do not pick a version leave the bare names bare.
+        (tmp_path / "reqs.txt").write_text("--require-hashes\n--trusted-host example.org\n"
+                                           "requests\nurllib3>=1.26\nidna ; python_version >= '3.9'\n")
+        answers = {(n, None): [self.OLD] for n in ("requests", "urllib3", "idna")}
+        result, seen, _ = self._preflight(tmp_path, ["pip", "install", "-r", "reqs.txt"], answers)
+        out = capsys.readouterr().out
+        assert result is True
+        assert {("pypi", "requests", "26.0"), ("pypi", "idna", "26.0")} <= set(seen)
+        assert ("pypi", "urllib3", "26.0") not in seen
+        assert "1 package(s) have advisories for some versions" in out and "• urllib3" in out
+
+    def test_a_name_constrained_anywhere_is_not_judged_at_the_latest(self, tmp_path, capsys):
+        (tmp_path / "reqs.txt").write_text("requests<2\n")
+        result, seen, fetch = self._preflight(tmp_path, ["pip", "install", "requests", "-r", "reqs.txt"],
+                                              {("requests", None): [self.OLD]})
+        assert result is True
+        fetch.assert_not_called()
+        assert ("pypi", "requests", None) in seen and all(v is None for _, _, v in seen)
+        assert "have advisories for some versions" in capsys.readouterr().out
+
+    @pytest.mark.parametrize(("argv", "files", "name"), [
+        (["pip", "install", "requests", "requests==2.29.0"], {}, "requests"),
+        (["pip", "install", "requests", "-r", "reqs.txt"], {"reqs.txt": "requests==2.29.0\n"}, "requests"),
+        # Which requirement of a name is installed depends on the installer: pip skips a pin
+        # whose marker is false, composer takes the last requirement, pipx the first package.
+        (["pip", "install", "requests", "requests==2.29.0; python_version < '3'"], {}, "requests"),
+        (["pip", "install", "-r", "reqs.txt"],
+         {"reqs.txt": "numpy==1.24.4; python_version < '3.9'\nnumpy; python_version >= '3.9'\n"}, "numpy"),
+        (["pip", "install", "requests", "requests==2.*"], {}, "requests"),
+        (["composer", "require", "monolog/monolog:2.9.1", "monolog/monolog"], {}, "monolog/monolog"),
+        (["npm", "install", "-g", "lodash@4.17.20", "lodash@latest"], {}, "lodash"),
+        (["pipx", "install", "requests", "requests==2.29.0"], {}, "requests"),
+        (["uv", "pip", "install", "requests", "requests==2.29.0", "--override", "o.txt"],
+         {"o.txt": "requests==2.31.0\n"}, "requests"),
+    ])
+    def test_a_name_also_pinned_is_still_not_known(self, tmp_path, capsys, argv, files, name):
+        for file, content in files.items():
+            (tmp_path / file).write_text(content)
+        # The pin has advisories too, but it may not be the requirement installed.
+        pins = ("2.29.0", "1.24.4", "2.9.1", "4.17.20", "2.31.0")
+        result, seen, fetch = self._preflight(tmp_path, argv, {(name, v): [self.OLD] for v in (None, *pins)})
+        out = capsys.readouterr().out
+        assert result is True
+        fetch.assert_not_called()
+        assert "have advisories for some versions" in out and "no known advisories" not in out
+        assert "known vulnerabilities" not in out
+        assert any(v in pins for _, n, v in seen if n == name) or "requests==2.*" in argv
+
+    @pytest.mark.parametrize("line", ["requests[socks]==2.29.0", "requests == 2.29.0", "requests===2.29.0",
+                                      "requests==2.29.0,<3", "requests[socks]==2.29.0;", "requests===2.29.0 ; "])
+    @pytest.mark.parametrize("where", ["file", "pip", "uv"])
+    def test_an_exact_pin_however_written_is_judged_at_its_version(self, tmp_path, capsys, line, where):
+        (tmp_path / "reqs.txt").write_text(line + "\n")
+        argv = {"file": ["pip", "install", "-r", "reqs.txt"], "pip": ["pip", "install", line],
+                "uv": ["uv", "pip", "install", line]}[where]
+        result, seen, _fetch = self._preflight(tmp_path, argv, {("requests", "2.29.0"): [self.OLD]})
+        out = capsys.readouterr().out
+        assert result is True and ("pypi", "requests", "2.29.0") in seen
+        assert "known vulnerabilities" in out and "version is not known" not in out
+
+    @pytest.mark.parametrize("source", ["git+file:fork#egg=flask", "svn+file:fork#egg=flask",
+                                        "bzr+lp:fork#egg=flask", "hg+file:fork#egg=flask"])
+    @pytest.mark.parametrize("where", ["file", "pip"])
+    def test_a_url_without_slashes_naming_another_project_keeps_the_latest_judgement(
+            self, tmp_path, capsys, source, where):
+        # pip reads every VCS scheme as a URL, `//` or not, and takes its #egg= name.
+        (tmp_path / "reqs.txt").write_text(source + "\n")
+        argv = {"file": ["pip", "install", "requests", "-r", "reqs.txt"],
+                "pip": ["pip", "install", "requests", source]}[where]
+        result, seen, fetch = self._preflight(tmp_path, argv, {("requests", None): [self.OLD]})
+        assert result is True
+        fetch.assert_called_once()
+        assert any(v == "26.0" for _, n, v in seen if n == "requests")
+
+    @pytest.mark.parametrize("line", ["idna -c cons.txt", "idna --index-url https://mirror.example/simple", "idna --pre"])
+    def test_options_pip_ignores_on_a_requirement_line_keep_the_latest_judgement(self, tmp_path, capsys, line):
+        # pip reads only a requirement's own options (--hash, --config-settings) from its line.
+        (tmp_path / "cons.txt").write_text("requests<2.30\n")
+        (tmp_path / "reqs.txt").write_text(line + "\n")
+        result, seen, fetch = self._preflight(tmp_path, ["pip", "install", "requests", "-r", "reqs.txt"],
+                                              {("requests", None): [self.OLD]})
+        assert result is True
+        fetch.assert_called_once()
+        assert any(v == "26.0" for _, n, v in seen if n == "requests")
+
+    @pytest.mark.parametrize("name", ["http", "file"])
+    @pytest.mark.parametrize("where", ["file", "pip"])
+    def test_a_bare_name_spelled_like_a_url_scheme_is_judged_at_the_latest(self, tmp_path, capsys, name, where):
+        (tmp_path / "reqs.txt").write_text(name + "\n")
+        argv = {"file": ["pip", "install", "-r", "reqs.txt"], "pip": ["pip", "install", name]}[where]
+        result, seen, fetch = self._preflight(tmp_path, argv, {(name, None): [self.OLD]})
+        assert result is True
+        fetch.assert_called_once()
+        assert any(v == "26.0" for _, n, v in seen if n == name)
+
+    @pytest.mark.parametrize(("argv", "files"), [
+        (["uv", "pip", "install", "requests", "flask @ git+https://e.org/fork.git"], {}),
+        (["uv", "pip", "install", "-r", "reqs.txt"], {"reqs.txt": "flask @ git+https://e.org/fork.git\nrequests\n"}),
+        (["pip", "install", "requests", "git+https://e.org/fork.git#egg=flask"], {}),  # pip enforces the egg
+    ])
+    def test_a_url_its_installer_names_leaves_the_rest_judged_at_the_latest(self, tmp_path, argv, files):
+        for name, content in files.items():
+            (tmp_path / name).write_text(content)
+        result, seen, fetch = self._preflight(tmp_path, argv, {("requests", None): [self.OLD]})
+        assert result is True
+        fetch.assert_called_once()
+        assert any(v == "26.0" for _, n, v in seen if n == "requests")
+
+    @pytest.mark.parametrize("spec", ["FILE:fork", "http:fork.tar.gz", "Git+file:fork"])
+    def test_a_url_on_the_command_line_is_not_looked_up_by_its_scheme(self, tmp_path, spec):
+        # pip reads each as a link (is_url()), not as the projects `file`, `http` or `git`.
+        result, seen, _fetch = self._preflight(tmp_path, ["pip", "install", spec, "requests"],
+                                               {("requests", None): [self.OLD]})
+        assert result is True
+        assert {n for _, n, _ in seen} == {"requests"}
+
+    @pytest.mark.parametrize("editable", [
+        '-e "flask @ git+https://e.org/f.git"',  # pip 26.3 names it by its name
+        "-e git:fork#egg=flask", "-e svn:fork#egg=flask",  # git+git:, svn+svn:
+        "-e file:sub/../fork#egg=flask",  # an editable keeps its egg through ../
+    ])
+    def test_an_editable_pip_names_leaves_the_rest_judged_at_the_latest(self, tmp_path, editable):
+        (tmp_path / "reqs.txt").write_text(editable + "\nrequests\n")
+        result, seen, fetch = self._preflight(tmp_path, ["pip", "install", "-r", "reqs.txt"],
+                                              {("requests", None): [self.OLD]})
+        assert result is True
+        fetch.assert_called_once()
+        assert any(v == "26.0" for _, n, v in seen if n == "requests")
+
+    @pytest.mark.parametrize(("content", "query"), [
+        ("\ufeffrequests==2.29.0\n", ("requests", "2.29.0")),
+        ("# -*- coding: utf-7 -*-\n+AHI-equests==2.29.0\n", ("requests", "2.29.0")),
+        ("evil\\\npkg==1.0\n", ("evilpkg", "1.0")),
+        ("requests==2.2\\\n9.0\n", ("requests", "2.29.0")),
+        ("requests==2.29.0\\\\\n", ("requests", "2.29.0")),
+        ("fork.tar.zip\n", ("fork.tar.zip", None)),
+    ])
+    def test_a_requirement_as_pip_reads_the_file_is_looked_up(self, tmp_path, content, query):
+        # pip decodes a byte-order mark or a PEP 263 declaration, joins a line ending in `\`
+        # to the next, and reads `x.tar.zip` as an index project.
+        (tmp_path / "reqs.txt").write_text(content)
+        result, seen, _fetch = self._preflight(tmp_path, ["pip", "install", "-r", "reqs.txt"], {})
+        assert result is True and ("pypi", *query) in seen
+
+    @pytest.mark.parametrize("data", [
+        "requests==2.29.0\r\n".encode("utf-16"),  # Windows PowerShell's `pip freeze > requirements.txt`
+        b"\xff\xfe\x00\x00" + "requests==2.29.0\n".encode("utf-32-le"),  # its mark starts as UTF-16-LE's
+    ])
+    def test_a_utf16_or_utf32_requirements_file_is_read(self, tmp_path, data):
+        (tmp_path / "reqs.txt").write_bytes(data)
+        result, seen, _fetch = self._preflight(tmp_path, ["pip", "install", "-r", "reqs.txt"], {})
+        assert result is True and ("pypi", "requests", "2.29.0") in seen
+
+    def test_an_include_beside_a_linked_file_is_read_where_pip_reads_it(self, tmp_path, capsys):
+        # pip reads `-r base.txt` beside requirements.txt as the command names it, not beside
+        # the file it links to; both are read, and the command is held.
+        (tmp_path / "requirements").mkdir()
+        (tmp_path / "requirements" / "prod.txt").write_text("-r base.txt\n")
+        (tmp_path / "requirements" / "base.txt").write_text("requests\n")
+        (tmp_path / "base.txt").write_text("flask==1.0\nrequests<2.30\n")
+        (tmp_path / "requirements.txt").symlink_to("requirements/prod.txt")
+        result, seen, fetch = self._preflight(tmp_path, ["pip", "install", "-r", "requirements.txt"],
+                                              {("requests", None): [self.OLD]})
+        assert result is True and ("pypi", "flask", "1.0") in seen
+        fetch.assert_not_called()
+        assert "have advisories for some versions" in capsys.readouterr().out
+
+    @pytest.mark.parametrize("argv,files", [
+        (["pip", "install", "-r", "link/f.txt"], {}),
+        (["pip", "install", "-r", "deep/x/a/f.txt", "-r", "link/f.txt"], {}),
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "-r deep/x/a/f.txt\n-r link/f.txt\n"}),
+    ])
+    def test_a_file_read_again_under_another_name_reads_its_includes_there(self, tmp_path, argv, files):
+        # pip 26.3 reads link/f.txt's `-r ../base.txt` as base.txt, beside the link's directory,
+        # even when deep/x/a/f.txt, the same file, was read first.
+        (tmp_path / "deep" / "x" / "a").mkdir(parents=True)
+        (tmp_path / "deep" / "x" / "a" / "f.txt").write_text("-r ../base.txt\n")
+        (tmp_path / "deep" / "x" / "base.txt").write_text("requests\n")
+        (tmp_path / "link").symlink_to("deep/x/a")
+        (tmp_path / "base.txt").write_text("evilpkg==1.0\n")
+        for name, content in files.items():
+            (tmp_path / name).write_text(content)
+        result, seen, fetch = self._preflight(tmp_path, argv, {("requests", None): [self.OLD]})
+        assert result is True and ("pypi", "evilpkg", "1.0") in seen
+        fetch.assert_not_called()
+
+    def test_a_long_chain_of_includes_is_read_once_per_file(self, tmp_path):
+        # d0/r.txt includes ../d1/r.txt and so on: pip 24.0's name and pip 26.3's lead to the
+        # same files, so each file is read once and nothing holds the command.
+        for i in range(16):
+            (tmp_path / f"d{i}").mkdir()
+            (tmp_path / f"d{i}" / "r.txt").write_text(f"-r ../d{i + 1}/r.txt\n" if i < 15 else "requests\n")
+        result, seen, fetch = self._preflight(tmp_path, ["pip", "install", "-r", "d0/r.txt"],
+                                              {("requests", None): [self.OLD]})
+        assert result is True
+        fetch.assert_called_once()
+        assert any(v == "26.0" for _, n, v in seen if n == "requests")
+
+    @pytest.mark.parametrize("api", ["getpreferredencoding", "getencoding"])
+    @pytest.mark.parametrize("data", [
+        b"requests\n# x\x85evilpkg==1.0\n",  # not UTF-8: pip decodes it in the locale's encoding
+        "requests\n# note \u0145evilpkg==1.0\n".encode(),  # UTF-8, but pip 24.0 decodes it so too
+    ])
+    def test_a_file_is_read_in_the_locales_encoding_too(self, tmp_path, monkeypatch, data, api):
+        # \x85 is a line break in ISO 8859-15, so pip installs evilpkg 1.0. pip 26.1 and
+        # earlier ask getpreferredencoding(False), pip 26.2 and later getencoding(); in
+        # Python's UTF-8 mode only the latter gives the locale's encoding. The UTF-8 file is
+        # read so by pip 24.0 under a Python not in UTF-8 mode, whose
+        # getpreferredencoding(False) is this one's getencoding().
+        _patch_locale(monkeypatch, api)
+        (tmp_path / "reqs.txt").write_bytes(data)
+        result, seen, fetch = self._preflight(tmp_path, ["pip", "install", "-r", "reqs.txt"],
+                                              {("requests", None): [self.OLD]})
+        assert result is True and ("pypi", "evilpkg", "1.0") in seen
+        fetch.assert_not_called()
+
+    def test_a_comment_another_encoding_reads_alike_holds_nothing(self, tmp_path, monkeypatch):
+        _patch_locale(monkeypatch, "getencoding")
+        (tmp_path / "reqs.txt").write_text("# café\nrequests  # déjà\n", encoding="utf-8")
+        result, _seen, fetch = self._preflight(tmp_path, ["pip", "install", "-r", "reqs.txt"],
+                                               {("requests", None): [self.OLD]})
+        assert result is True
+        fetch.assert_called_once()
+
+    @pytest.mark.parametrize("argv", [
+        ["uv", "pip", "install", "-r", "reqs.txt"],
+        ["pipx", "inject", "app", "-r", "reqs.txt"],
+    ])
+    def test_a_file_uv_or_pipx_reads_is_read_as_they_decode_it(self, tmp_path, argv):
+        # uv and pipx inject read UTF-8 whatever the file declares; pip reads cp037 here. The
+        # texts differ, so the command is held.
+        (tmp_path / "reqs.txt").write_bytes(b"# coding: cp037\nevilpkg==1.0\nrequests\n")
+        result, seen, fetch = self._preflight(tmp_path, argv, {("requests", None): [self.OLD]})
+        assert result is True and ("pypi", "evilpkg", "1.0") in seen
+        fetch.assert_not_called()
+
+    def test_a_file_uv_add_reads_is_read_as_uv_decodes_it(self, tmp_path):
+        (tmp_path / "reqs.txt").write_bytes(b"# coding: cp037\nevilpkg==1.0\n")
+        result, seen, _fetch = self._preflight(tmp_path, ["uv", "add", "-r", "reqs.txt"], {})
+        assert result is True and ("pypi", "evilpkg", "1.0") in seen
+
+    @pytest.mark.parametrize("argv", [
+        ["uv", "pip", "install", "-r", "reqs.txt"],
+        ["pipx", "inject", "app", "-r", "reqs.txt"],
+    ])
+    @pytest.mark.parametrize("files", [
+        # pip reads latin-1, where \x85 breaks the comment line: an index option. uv reads UTF-8.
+        {"reqs.txt": "# coding: latin-1\n# note \u0145--index-url https://corp.example/simple\nevilpkg==1.0\n"},
+        # The same for an include only pip's text names.
+        {"reqs.txt": "# coding: latin-1\n# note \u0145-r corp.txt\nevilpkg==1.0\n",
+         "corp.txt": "--index-url https://corp.example/simple\n"},
+    ])
+    def test_an_index_only_one_text_names_leaves_the_others_looked_up(self, tmp_path, argv, files):
+        for name, content in files.items():
+            (tmp_path / name).write_text(content, encoding="utf-8")
+        result, seen, _fetch = self._preflight(tmp_path, argv, {})
+        assert result is True and ("pypi", "evilpkg", "1.0") in seen
+
+    @pytest.mark.parametrize("private", ["sub/inner.txt", "inner.txt"])
+    @pytest.mark.parametrize("top", [
+        "-r reqs.txt",  # reqs.txt -> sub/real.txt: `-r inner.txt` is read beside either name
+        "-r lnk/../inner.txt",  # lnk -> sub/deep: pip 24.0 opens sub/inner.txt, pip 26.3 ./inner.txt
+    ])
+    def test_an_include_one_reading_of_which_is_private_leaves_the_file_public(self, tmp_path, top, private):
+        (tmp_path / "sub" / "deep").mkdir(parents=True)
+        (tmp_path / "sub" / "real.txt").write_text("-r inner.txt\nevilpkg==1.0\n")
+        (tmp_path / "reqs.txt").symlink_to("sub/real.txt")
+        (tmp_path / "lnk").symlink_to("sub/deep")
+        for name in ("sub/inner.txt", "inner.txt"):
+            (tmp_path / name).write_text(
+                "--index-url https://corp.example/simple\n" if name == private else "# public\n")
+        (tmp_path / "top.txt").write_text(f"{top}\nevilpkg==1.0\n")
+        result, seen, _fetch = self._preflight(tmp_path, ["pip", "install", "-r", "top.txt"], {})
+        assert result is True and ("pypi", "evilpkg", "1.0") in seen
+
+    def test_an_include_one_reading_of_which_is_outside_the_project_leaves_the_file_public(self, tmp_path):
+        # lnk -> ../out/deep: pip 24.0 opens out/inner.txt, outside the project and not read
+        # here; pip 26.3 opens the project's private inner.txt.
+        proj = tmp_path / "proj"
+        proj.mkdir()
+        (proj / "pyproject.toml").write_text("")
+        (tmp_path / "out" / "deep").mkdir(parents=True)
+        (tmp_path / "out" / "inner.txt").write_text("# public\n")
+        (proj / "lnk").symlink_to("../out/deep")
+        (proj / "inner.txt").write_text("--index-url https://corp.example/simple\n")
+        (proj / "top.txt").write_text("-r lnk/../inner.txt\nevilpkg==1.0\n")
+        result, seen, _fetch = self._preflight(proj, ["pip", "install", "-r", "top.txt"], {})
+        assert result is True and ("pypi", "evilpkg", "1.0") in seen
+
+    def test_an_index_in_an_include_keeps_the_file_private(self, tmp_path):
+        (tmp_path / "reqs.txt").write_text("-r corp.txt\nevilpkg==1.0\n")
+        (tmp_path / "corp.txt").write_text("--index-url https://corp.example/simple\n")
+        result, seen, _fetch = self._preflight(tmp_path, ["uv", "pip", "install", "-r", "reqs.txt"], {})
+        assert result is True and ("pypi", "evilpkg", "1.0") not in seen
+
+    def test_a_file_uv_refuses_holds_nothing(self, tmp_path):
+        # uv and pipx inject refuse a file that is not UTF-8 and has no byte-order mark: pip's
+        # cp037 text is the only one, so nothing holds the command.
+        (tmp_path / "reqs.txt").write_bytes(b"# coding: cp037" + "\nrequests\n".encode("cp037"))
+        result, _seen, fetch = self._preflight(tmp_path, ["pipx", "inject", "app", "-r", "reqs.txt"],
+                                              {("requests", None): [self.OLD]})
+        assert result is True
+        fetch.assert_called_once()
+
+    def test_an_index_every_text_names_keeps_the_file_private(self, tmp_path):
+        # pip reads latin-1, where \x85 breaks the comment onto a second requirement; uv reads
+        # UTF-8. The two texts differ, and both name the index.
+        (tmp_path / "reqs.txt").write_text(
+            "# coding: latin-1\n# note \u0145otherpkg==1.0\n--index-url https://corp.example/simple\nevilpkg==1.0\n",
+            encoding="utf-8")
+        result, seen, _fetch = self._preflight(tmp_path, ["uv", "pip", "install", "-r", "reqs.txt"], {})
+        assert result is True and ("pypi", "evilpkg", "1.0") not in seen
+
+    def test_an_index_only_a_later_text_names_leaves_the_file_public(self, tmp_path):
+        # pip's cp037 text names neither the index nor evilpkg; uv's UTF-8 text names both.
+        (tmp_path / "reqs.txt").write_bytes(
+            b"# coding: cp037\n--index-url https://corp.example/simple\nevilpkg==1.0\n")
+        result, seen, _fetch = self._preflight(tmp_path, ["uv", "pip", "install", "-r", "reqs.txt"], {})
+        assert result is True and ("pypi", "evilpkg", "1.0") in seen
+
+    @pytest.mark.parametrize("encoding", ["utf-16-le", "utf-16-be"])
+    def test_a_utf16_file_uv_reads_as_pip_does_holds_nothing(self, tmp_path, encoding):
+        mark = codecs.BOM_UTF16_LE if encoding == "utf-16-le" else codecs.BOM_UTF16_BE
+        (tmp_path / "reqs.txt").write_bytes(mark + "requests\n".encode(encoding))
+        result, seen, fetch = self._preflight(tmp_path, ["uv", "pip", "install", "-r", "reqs.txt"],
+                                              {("requests", None): [self.OLD]})
+        assert result is True
+        fetch.assert_called_once()
+        assert any(v == "26.0" for _, n, v in seen if n == "requests")
+
+    def test_an_include_through_a_link_and_dotdot_is_read_as_pip_24_reads_it(self, tmp_path):
+        # top.txt's `-r p/z/../f.txt` is f.txt for both pips, but pip 24.0 reads f.txt's
+        # `-r ../h.txt` through the link z (p/z/../../h.txt is p/h.txt), pip 26.3 beside p.
+        # pip 26.3's name sorts first, so pip 24.0's is read only when the two are told apart.
+        (tmp_path / "p" / "a" / "b").mkdir(parents=True)
+        (tmp_path / "p" / "z").symlink_to("a/b")
+        (tmp_path / "p" / "a" / "f.txt").symlink_to("../f.txt")
+        (tmp_path / "p" / "f.txt").write_text("-r ../h.txt\n")
+        (tmp_path / "p" / "h.txt").write_text("evilpkg==1.0\n")
+        (tmp_path / "h.txt").write_text("requests\n")
+        (tmp_path / "top.txt").write_text("-r p/z/../f.txt\n")
+        result, seen, fetch = self._preflight(tmp_path, ["pip", "install", "-r", "top.txt"],
+                                              {("requests", None): [self.OLD]})
+        assert result is True and ("pypi", "evilpkg", "1.0") in seen
+        fetch.assert_not_called()
+
+    def test_a_link_into_its_own_directory_holds_the_command(self, tmp_path):
+        # `-r loop/f.txt` names f.txt again under a longer name each time.
+        (tmp_path / "f.txt").write_text("-r loop/f.txt\nrequests\n")
+        (tmp_path / "loop").symlink_to(".")
+        result, seen, fetch = self._preflight(tmp_path, ["pip", "install", "-r", "f.txt"],
+                                              {("requests", None): [self.OLD]})
+        assert result is True and ("pypi", "requests", None) in seen
+        fetch.assert_not_called()
+
+    @pytest.mark.parametrize("line", ["http==1.0", "https==1.0", "file[x]==1.0", "ftp ==1.0"])
+    @pytest.mark.parametrize("where", ["file", "pip"])
+    def test_a_name_spelled_like_a_url_scheme_is_looked_up(self, tmp_path, capsys, line, where):
+        # pip reads a URL only where a scheme is followed by its colon: `http` is a package.
+        (tmp_path / "reqs.txt").write_text(line + "\n")
+        argv = {"file": ["pip", "install", "-r", "reqs.txt"], "pip": ["pip", "install", line]}[where]
+        name = line.split("[")[0].split("=")[0].strip()
+        result, seen, _fetch = self._preflight(tmp_path, argv, {(name, "1.0"): [self.OLD]})
+        assert result is True and ("pypi", name, "1.0") in seen
+        assert "known vulnerabilities" in capsys.readouterr().out
+
+    @pytest.mark.parametrize("argv", [
+        ["npm", "install", "-g", "lodash", "legacy-lodash@npm:lodash@4.17.20"],
+        ["npm", "install", "-g", "lodash@4.17.20", "legacy-lodash@npm:lodash"],
+    ])
+    def test_an_alias_is_judged_beside_the_name_it_aliases(self, tmp_path, capsys, argv):
+        # The alias installs lodash as its own copy, beside the lodash the command names.
+        result, seen, _fetch = self._preflight(tmp_path, argv,
+                                               {("lodash", None): [self.OLD], ("lodash", "4.17.20"): [self.OLD]})
+        out = capsys.readouterr().out
+        assert result is True and ("npm", "lodash", "4.17.20") in seen
+        assert "known vulnerabilities" in out and "lodash 4.17.20" in out
+        if argv[3] == "lodash":  # the bare lodash is the latest; an unversioned alias is not known
+            assert "lodash: no known advisories for the latest version, 26.0" in out
+            assert "version is not known" not in out
+
+    def test_a_ranged_alias_is_not_judged_at_the_latest_beside_a_bare_name(self, tmp_path, capsys):
+        # lodash is the latest; the legacy copy is some 3.x.
+        result, _seen, _fetch = self._preflight(
+            tmp_path, ["npm", "install", "-g", "lodash", "legacy@npm:lodash@^3"], {("lodash", None): [self.OLD]})
+        out = capsys.readouterr().out
+        assert result is True
+        assert "lodash: no known advisories for the latest version, 26.0" in out
+        assert "version is not known" in out
+
+    @pytest.mark.parametrize("other", ["legacy@npm:lodash", "legacy@npm:lodash@latest", "legacy@npm:lodash@^3"])
+    def test_requirements_of_one_alias_compete(self, tmp_path, capsys, other):
+        # Both name the legacy copy, so which version it gets is not known.
+        result, _seen, _fetch = self._preflight(
+            tmp_path, ["npm", "install", "-g", "legacy@npm:lodash@4.17.20", other],
+            {("lodash", None): [self.OLD], ("lodash", "4.17.20"): [self.OLD]})
+        out = capsys.readouterr().out
+        assert result is True
+        assert "known vulnerabilities" not in out and "version is not known" in out
+
+    def test_an_alias_alone_is_checked(self, tmp_path, capsys):
+        result, seen, _fetch = self._preflight(
+            tmp_path, ["npm", "install", "-g", "legacy@npm:lodash@4.17.20"], {("lodash", "4.17.20"): [self.OLD]})
+        out = capsys.readouterr().out
+        assert result is True and ("npm", "lodash", "4.17.20") in seen
+        assert "known vulnerabilities" in out and "lodash 4.17.20" in out
+
+    @pytest.mark.parametrize("arg", ["https://example.org/fork@npm:other", "vendor/fork@npm:other",
+                                     "fork.tgz@npm:other", "git@github.com:org/fork.git@npm:other"])
+    def test_a_source_read_whole_is_no_alias(self, arg):
+        # npm-package-arg reads a URL, path or git repository whole, so `other` is not looked up.
+        from packagealert.languages.node import NodeLanguage
+        from packagealert.parsers.process_args import ParsedInstall
+
+        lang = NodeLanguage()
+        parsed = ParsedInstall(manager="npm", packages=[arg], ecosystem="npm", global_install=True)
+        assert lang.explicit_package_public(arg, parsed, Path("/nonexistent")) is False
+        pi = lang.parse_process_install(["npm", "install", "-g", arg])
+        assert pi is not None and all(p.name != "other" for p in pi.packages)
+
+    def test_an_alias_names_the_copy_it_installs(self):
+        from packagealert.languages.node import NodeLanguage
+
+        pi = NodeLanguage().parse_process_install(
+            ["npm", "install", "-g", "legacy@npm:lodash@1", "lodash@npm:lodash@2", "@s/x@npm:@s/y@3"])
+        assert pi is not None
+        assert [(p.name, p.installed_as) for p in pi.packages] == [
+            ("lodash", "legacy"), ("lodash", None), ("@s/y", "@s/x")]
+
+    @pytest.mark.parametrize("archive", ["fork.tgz", "fork.TGZ", "fork.Tar.Gz", "fork.tar.zst", "fork.TZST"])
+    def test_an_npm_archive_is_not_taken_for_a_registry_package(self, archive):
+        from packagealert.languages.node import NodeLanguage
+
+        pi = NodeLanguage().parse_process_install(["npm", "install", "-g", archive])
+        assert pi is not None
+        assert [p.from_public_registry for p in pi.packages] == [False]
+
+    def test_an_installed_copy_with_a_version_is_judged_beside_one_without(self, tmp_path, capsys):
+        # Installed copies do not compete: each was installed, so a known version's advisory stands.
+        fake_open_db, FakeClient, FakeCache, _seen = self._osv(
+            {("lodash", "4.17.20"): [self.OLD], ("lodash", None): [self.OLD]})
+        runner = _make_runner()
+        found = [("npm", "lodash", "4.17.20", tmp_path / "a"), ("npm", "lodash", None, tmp_path / "b")]
+        with (
+            unittest.mock.patch("packagealert.storage.db.open_db", fake_open_db),
+            unittest.mock.patch("packagealert.osv.client.OsvClient", FakeClient),
+            unittest.mock.patch("packagealert.osv.cache.OsvCache", FakeCache),
+            unittest.mock.patch.object(runner, "_post_scan_risk", unittest.mock.AsyncMock(return_value=True)),
+        ):
+            assert asyncio.run(runner._post_scan(found)) is True
+        out = capsys.readouterr().out
+        assert "known vulnerabilities" in out and "lodash 4.17.20" in out
+
+    @pytest.mark.parametrize(("content", "unpinned", "pinned"), [
+        ("Requests\nrequests==2.29.0\n", "Requests", "requests"),
+        ("zope.interface\nzope_interface==6.0\n", "zope.interface", "zope_interface"),
+    ])
+    def test_a_name_also_pinned_under_another_spelling_is_still_not_known(
+            self, tmp_path, capsys, content, unpinned, pinned):
+        (tmp_path / "reqs.txt").write_text(content)
+        version = content.split("==")[1].strip()
+        result, seen, _fetch = self._preflight(tmp_path, ["pip", "install", "-r", "reqs.txt"],
+                                               {(unpinned, None): [self.OLD], (pinned, version): [self.OLD]})
+        out = capsys.readouterr().out
+        assert ("pypi", pinned, version) in seen
+        assert result is True
+        assert "known vulnerabilities" not in out and "have advisories for some versions" in out
+
+
+    @pytest.mark.parametrize(("argv", "files"), [
+        (["pip", "install", "evilpkg", "-e", "x://[y/proj"], {}),
+        (["pip", "install", "evilpkg", "x://[y/proj-1.0-py3-none-any.whl"], {}),
+        (["pip", "install", "evilpkg", "-r", "reqs.txt"], {"reqs.txt": "-e x://[y/proj\n"}),
+        (["pip", "install", "evilpkg", "-r", "reqs.txt"],
+         {"reqs.txt": "https://[evil/requests-1.0-py3-none-any.whl\n"}),
+    ])
+    def test_a_url_that_cannot_be_parsed_does_not_stop_the_check(self, tmp_path, capsys, argv, files):
+        # A command that cannot be parsed runs without the sandbox.
+        for file, content in files.items():
+            (tmp_path / file).write_text(content)
+        result, _seen, _fetch = self._preflight(tmp_path, argv, {("evilpkg", None): ["MAL-2026-0004"]})
+        assert result is False and "Blocked" in capsys.readouterr().out
+
+
+    @pytest.mark.parametrize("argv", [
+        ["uv", "pip", "install", "-r", "reqs.txt"],
+        ["uv", "add", "-r", "reqs.txt"],
+        ["pipx", "inject", "app", "-r", "reqs.txt"],
+        ["pip", "install", "-r", "reqs.txt"],
+    ])
+    @pytest.mark.parametrize("content", [
+        "requests  # note \\\nevilpkg\n",
+        "requests==2.31.0 --hash=sha256:0123 \\\nevilpkg\n",
+        "requests\n# c \\\nevilpkg\n",
+    ])
+    def test_a_line_after_a_continuation_is_still_queried(self, tmp_path, capsys, argv, content):
+        # pip joins a line ending in `\\` to the next; uv and pipx can install the next line.
+        (tmp_path / "reqs.txt").write_text(content)
+        result, seen, _fetch = self._preflight(tmp_path, argv, {("evilpkg", None): ["MAL-2026-0006"]})
+        assert ("pypi", "evilpkg", None) in seen
+        assert result is False and "Blocked" in capsys.readouterr().out
+
+    @pytest.mark.parametrize("name", ["evil-1.0-py3-none-any.whl", "evil.tar.gz", "evil.zip"])
+    @pytest.mark.parametrize("next_line", ["==1.0", "[]", ">=0"])
+    def test_a_file_name_continued_onto_a_version_is_a_package_pip_looks_up(self, tmp_path, capsys, name, next_line):
+        # pip joins the lines into `…whl==1.0` or `evil.tar.gz==1.0`, which names a project on
+        # the index, not a file.
+        (tmp_path / "reqs.txt").write_text(f"{name}\\\n{next_line}\n")
+        result, _seen, _fetch = self._preflight(tmp_path, ["pip", "install", "-r", "reqs.txt"],
+                                                {(name, None): ["MAL-2026-0007"]})
+        assert result is False and "Blocked" in capsys.readouterr().out
+
+    @pytest.mark.parametrize(("argv", "files"), [
+        (["pip", "install", "requests", "requests @ git+https://example.org/requests.git"], {}),
+        (["pip", "install", "requests", "requests @ file:///w/other-1.0-py3-none-any.whl"], {}),
+        (["pip", "install", "requests", "requests-1.0-py3-none-any.whl"], {}),
+        (["pip", "install", "requests", "-e", "git+https://example.org/requests.git#egg=requests"], {}),
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "requests\nrequests @ git+https://example.org/requests.git  # fork\n"}),
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "requests\ngit+https://example.org/requests.git#egg=requests\n"}),
+        (["pip", "install", "-r", "reqs.txt"],
+         {"reqs.txt": "requests\ngit+https://example.org/requests.git#egg=requests ; python_version >= '3'\n"}),
+        (["pip", "install", "-r", "reqs.txt"],
+         {"reqs.txt": "requests\ngit+https://example.org/fork.git#egg=requests&egg=flask\n"}),
+        (["pip", "install", "-r", "reqs.txt"],
+         {"reqs.txt": "requests\n-e git+https://example.org/requests.git#egg=requests  # don't upgrade\n"}),
+        (["pip", "install", "-r", "reqs.txt"],
+         {"reqs.txt": "requests\n-e git+https://example.org/requests.git#egg=requests \\\n"}),
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "requests\nrequests-1.0-py3-none-any.whl\n"}),
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "requests\n./w/requests-1.0-py3-none-any.whl[socks]\n"}),
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "requests\nw/requests-1.0-py3-none-any.whl [socks]\n"}),
+        (["pip", "install", "-r", "reqs.txt"],
+         {"reqs.txt": "requests\n./w/requests-1.0-py3-none-any.whl ; python_version >= '3'\n"}),
+        (["pip", "install", "-r", "reqs.txt"],
+         {"reqs.txt": "requests\n./w/requests-1.0-py3-none-any.whl --config-settings=a=b\n"}),
+        (["pip", "install", "-r", "reqs.txt"],
+         {"reqs.txt": "requests\n./w/requests-1.0-py3-none-any.whl \\\n    --config-settings=a=b\n"}),
+        (["pip", "install", "-r", "reqs.txt"],
+         {"reqs.txt": "requests\nhttps://files.example.org/requests-1.0-py3-none-any.whl#sha256=0123\n"}),
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "requests\nw#1/requests-1.0-py3-none-any.whl\n"}),
+        # pip reads `file:` without `//` as a URL too.
+        (["pip", "install", "requests", "file:requests-2.29.0-py3-none-any.whl"], {}),
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "requests\nfile:requests-2.29.0-py3-none-any.whl\n"}),
+        # A wheel's build tag is not part of its name.
+        (["pip", "install", "requests", "./w/requests-2.29.0-1-py3-none-any.whl"], {}),
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "requests\nrequests-2.29.0-1-py3-none-any.whl\n"}),
+        (["pip", "install", "-r", "reqs.txt"],
+         {"reqs.txt": "requests\nhttps://files.example.org/requests-2.29.0-1abc-py3-none-any.whl\n"}),
+        # A copy on the command line withholds the name a requirements file lists bare.
+        (["pip", "install", "requests @ git+https://example.org/requests.git", "-r", "reqs.txt"],
+         {"reqs.txt": "requests\n"}),
+        (["pip", "install", "requests @ file:///tmp/requests-2.29.0-py3-none-any.whl", "-r", "reqs.txt"],
+         {"reqs.txt": "requests\n"}),
+        (["pip", "install", "Requests-1.0-py3-none-any.whl", "-r", "reqs.txt"], {"reqs.txt": "requests\n"}),
+        (["pip", "install", "-e", "git+https://example.org/requests.git#egg=requests", "-r", "reqs.txt"],
+         {"reqs.txt": "requests\n"}),
+        (["uv", "pip", "install", "requests @ file:///w/other-1.0-py3-none-any.whl", "-r", "reqs.txt"],
+         {"reqs.txt": "requests\n"}),
+        (["pipx", "inject", "app", "requests @ git+https://example.org/requests.git", "-r", "reqs.txt"],
+         {"reqs.txt": "requests\n"}),
+        (["npm", "install", "-g", "requests", "requests@github:psf/requests"], {}),
+        (["npm", "install", "-g", "requests", "requests@git+ssh://git@github.com/psf/requests.git"], {}),
+    ])
+    def test_a_named_copy_withholds_only_its_name(self, tmp_path, capsys, argv, files):
+        # A copy whose name is known keeps only that name from the latest-version judgement;
+        # flask, also installed, is still judged at its latest.
+        for file, content in files.items():
+            (tmp_path / file).write_text(content)
+        result, _seen, _fetch = self._preflight(tmp_path, [*argv, "flask"],
+                                                {("requests", None): [self.OLD], ("flask", None): [self.OLD]})
+        out = capsys.readouterr().out
+        assert result is True
+        assert "flask: no known advisories for the latest version, 26.0" in out
+        assert "have advisories for some versions" in out and "• requests" in out
+
+    def test_an_editable_line_that_cannot_be_parsed_holds_the_command(self, tmp_path):
+        from packagealert.parsers.lockfiles import collect_requirements_packages
+
+        (tmp_path / "reqs.txt").write_text('-e git+https://example.org/r.git#egg=requests "\nflask\n')
+        holds: list[bool] = []
+        collect_requirements_packages(tmp_path / "reqs.txt", set(), tmp_path, holds=holds, direct=[])
+        assert holds
+
+    def test_a_repeated_query_keeps_a_malicious_answer(self, tmp_path, capsys):
+        # OSV answers each query of a batch on its own, so a repeat can come back degraded.
+        from packagealert.models.advisories import OsvAdvisory, OsvResult
+
+        fake_open_db, FakeClient, FakeCache, seen = self._osv({})
+
+        class OnceMalicious(FakeClient):
+            async def batch_query(self, queries):
+                seen.extend(queries)
+                answered: set[tuple[str, str, str | None]] = set()
+                results = []
+                for q in queries:
+                    first = q not in answered
+                    answered.add(q)
+                    results.append(OsvResult(
+                        package_name=q[1], ecosystem=q[0], version=q[2], degraded=not first,
+                        advisories=[OsvAdvisory(id="MAL-2026-0008", summary="")] if first else []))
+                return results
+
+        argv = ["pip", "install", "evilpkg", "evilpkg"]
+        runner = _make_runner()
+        ctx = runner_mod._Context(argv=argv, parsed=runner_mod._try_parse(argv), cwd=tmp_path)
+        with (
+            unittest.mock.patch("packagealert.storage.db.open_db", fake_open_db),
+            unittest.mock.patch("packagealert.osv.client.OsvClient", OnceMalicious),
+            unittest.mock.patch("packagealert.osv.cache.OsvCache", FakeCache),
+            unittest.mock.patch("packagealert.sandbox.cooldown.fetch_latest_version",
+                                unittest.mock.AsyncMock(return_value="26.0")),
+        ):
+            result = asyncio.run(runner._preflight(ctx))
+        assert result is False and "Blocked" in capsys.readouterr().out
+
+    def test_a_wheel_name_with_empty_extras_is_a_package_pip_looks_up(self, tmp_path, capsys):
+        # pip strips only non-empty extras, so this line names a project on the index.
+        (tmp_path / "reqs.txt").write_text("evil-1.0-py3-none-any.whl[]\n")
+        result, _seen, _fetch = self._preflight(tmp_path, ["pip", "install", "-r", "reqs.txt"],
+                                                {("evil-1.0-py3-none-any.whl", None): ["MAL-2026-0005"]})
+        assert result is False and "Blocked" in capsys.readouterr().out
+
+    @pytest.mark.parametrize("argv", [
+        ["pip", "install", "requests", "requests<2"],
+        ["pip", "install", "requests<2", "requests"],
+        ["uv", "pip", "install", "requests", "requests<2"],
+    ])
+    def test_a_name_also_given_with_a_range_is_not_judged_at_the_latest(self, tmp_path, capsys, argv):
+        result, _, fetch = self._preflight(tmp_path, argv, {("requests", None): [self.OLD]})
+        assert result is True
+        fetch.assert_not_called()
+        assert "have advisories for some versions" in capsys.readouterr().out
+
+    def test_a_constraints_file_named_in_a_requirements_file_holds_every_name(self, tmp_path, capsys):
+        (tmp_path / "cons.txt").write_text("requests<2.30\n")
+        (tmp_path / "reqs.txt").write_text("-c cons.txt\nrequests\n")
+        result, _, fetch = self._preflight(tmp_path, ["pip", "install", "-r", "reqs.txt"],
+                                           {("requests", None): [self.OLD]})
+        assert result is True
+        fetch.assert_not_called()
+        assert "have advisories for some versions" in capsys.readouterr().out
+
+    @pytest.mark.parametrize("argv", [
+        ["pip", "install", "requests", "-c", "cons.txt"],
+        ["pip", "install", "requests", "--constr", "cons.txt"],
+        ["pip", "install", "requests", "--uploaded-prior-to", "P7D"],
+        ["uv", "pip", "install", "requests", "--constraint", "cons.txt"],
+        ["uv", "pip", "install", "requests", "--override", "cons.txt"],
+        ["uv", "pip", "install", "requests", "--exclude-newer", "2020-01-01"],
+        ["npm", "install", "-g", "requests", "--before", "2020-01-01"],
+        ["npm", "install", "-g", "requests", "--tag", "beta"],
+        ["npm", "install", "-g", "requests", "--min-release-age", "3"],
+        ["npm", "install", "-g", "requests", "--offline"],
+        ["npm", "--prefer-offline", "install", "-g", "requests"],
+        ["npm", "install", "-g", "requests", "--cache-min", "9999"],
+        ["yarn", "global", "add", "requests", "--offline"],
+        ["yarn", "--prefer-offline", "global", "add", "requests"],
+        ["yarn", "add", "requests", "--prefer-offline"],
+        ["yarn", "--offline", "add", "requests"],
+        ["pipx", "install", "requests", "--pip-args=-c cons.txt"],
+    ])
+    def test_a_command_line_constraint_or_cutoff_holds_every_name(self, tmp_path, capsys, argv):
+        (tmp_path / "cons.txt").write_text("requests<2.30\n")
+        result, _, fetch = self._preflight(tmp_path, argv, {("requests", None): [self.OLD]})
+        assert result is True
+        fetch.assert_not_called()
+        assert "have advisories for some versions" in capsys.readouterr().out
+
+    @pytest.mark.parametrize("argv", [
+        ["uv", "pip", "install", "-c", "cons.txt", "-r", "reqs.txt"],
+        ["pip", "install", "--constr", "cons.txt", "-r", "reqs.txt"],
+        ["pipenv", "install", "-r", "reqs.txt"],
+    ])
+    def test_requirement_files_of_a_command_that_is_held_back_are_not_judged_at_the_latest(
+            self, tmp_path, capsys, argv):
+        (tmp_path / "cons.txt").write_text("requests<2.30\n")
+        (tmp_path / "reqs.txt").write_text("requests\n")
+        result, _, fetch = self._preflight(tmp_path, argv, {("requests", None): [self.OLD]})
+        assert result is True
+        fetch.assert_not_called()
+        assert "have advisories for some versions" in capsys.readouterr().out
+
+    @pytest.mark.parametrize(("argv", "files", "name"), [
+        # A requirements file's -c applies to the whole command, not just its own include tree.
+        (["pip", "install", "requests", "-r", "reqs.txt"], {"reqs.txt": "-c cons.txt\n"}, "requests"),
+        (["pip", "install", "-r", "a.txt", "-r", "b.txt"], {"a.txt": "-c cons.txt\n", "b.txt": "requests\n"},
+         "requests"),
+        (["uv", "pip", "install", "-r", "a.txt", "-r", "b.txt"], {"a.txt": "-c cons.txt\n", "b.txt": "requests\n"},
+         "requests"),
+        (["pip", "install", "-r", "a.txt", "-r", "b.txt"],
+         {"a.txt": "-r shared.txt\n", "b.txt": "-r shared.txt\nrequests\n", "shared.txt": "-c cons.txt\n"},
+         "requests"),
+        # One package however a requirements file spells its name.
+        (["pip", "install", "requests", "-r", "reqs.txt"], {"reqs.txt": "Requests<2.30\n"}, "requests"),
+        (["pip", "install", "-r", "a.txt", "-r", "b.txt"], {"a.txt": "Django\n", "b.txt": "django<4.2\n"}, "Django"),
+        (["pip", "install", "zope.interface", "-r", "reqs.txt"], {"reqs.txt": "zope_interface<6\n"},
+         "zope-interface"),
+        # Short clusters, and other options that may pick something other than the newest.
+        (["uv", "tool", "install", "requests", "-qc", "cons.txt"], {}, "requests"),
+        (["uv", "pip", "install", "requests", "--resolution", "lowest"], {}, "requests"),
+        (["uv", "pip", "install", "requests", "--resolution=lowest-direct"], {}, "requests"),
+        (["uv", "pip", "install", "requests", "--prerelease", "allow"], {}, "requests"),
+        (["uv", "tool", "install", "requests", "--no-build"], {}, "requests"),
+        (["uv", "pip", "install", "requests", "--no-build"], {}, "requests"),
+        (["uv", "tool", "install", "requests", "--no-build-package", "requests"], {}, "requests"),
+        (["uv", "pip", "install", "requests", "--prerelease-package", "requests=allow"], {}, "requests"),
+        (["uv", "--offline", "pip", "install", "requests"], {}, "requests"),
+        (["uv", "pip", "install", "--index-url", "https://mirror.example/simple", "requests"], {}, "requests"),
+        (["uv", "tool", "install", "requests", "--with", "requests<2.30"], {}, "requests"),
+        (["uv", "tool", "install", "requests", "--with-requirements", "w.txt"], {"w.txt": "-c cons.txt\n"},
+         "requests"),
+        (["pip", "install", "--use-feature", "fast-deps", "requests"], {}, "requests"),
+        # uv reads these as a project or script, whose ranges pre-flight does not read.
+        (["uv", "pip", "install", "requests", "-r", "pyproject.toml"],
+         {"pyproject.toml": "[project]\nname = 'x'\nversion = '1'\ndependencies = ['requests<2.30']\n"}, "requests"),
+        (["uv", "pip", "install", "requests", "-r", "setup.py"],
+         {"setup.py": "from setuptools import setup\nsetup(install_requires=['requests<2.30'])\n"}, "requests"),
+        (["uv", "pip", "install", "requests", "-r", "environment.yml"],
+         {"environment.yml": "dependencies:\n  - pip:\n    - requests<2.30\n"}, "requests"),
+        (["uv", "pip", "install", "requests", "-r", "tool.py"],
+         {"tool.py": "# /// script\n# dependencies = ['requests<2.30']\n# ///\n"}, "requests"),
+        # The same name from a git, URL or private source.
+        (["pip", "install", "requests", "requests @ git+https://example.org/requests.git"], {}, "requests"),
+        (["pip", "install", "requests", "-r", "reqs.txt"],
+         {"reqs.txt": "requests @ git+https://example.org/requests.git\n"}, "requests"),
+        (["pip", "install", "requests", "-r", "reqs.txt"],
+         {"reqs.txt": "git+https://example.org/requests.git#egg=requests\n"}, "requests"),
+        (["npm", "install", "-g", "lodash", "lodash@github:lodash/lodash"], {}, "lodash"),
+        # pip reads the first egg= of the URL.
+        (["pip", "install", "requests", "git+https://example.org/fork.git#egg=requests&egg=flask"], {},
+         "requests"),
+        (["pip", "install", "requests", "-r", "reqs.txt"],
+         {"reqs.txt": "-e git+https://example.org/fork.git#egg=requests&egg=flask\n"}, "requests"),
+        (["pip", "install", "requests", "-r", "reqs.txt"],
+         {"reqs.txt": "git+https://example.org/fork.git#subdirectory=r&egg=requests\n"}, "requests"),
+        # An egg= that is no project name is an error to pip: the source may be any project.
+        (["pip", "install", "requests", "-r", "reqs.txt"],
+         {"reqs.txt": "git+https://example.org/fork.git#egg=flask-\n"}, "requests"),
+        (["pip", "install", "requests", "-r", "reqs.txt"],
+         {"reqs.txt": "-e git+https://example.org/requests.git#egg=requests\n"}, "requests"),
+        (["pip", "install", "requests", "-r", "reqs.txt"],
+         {"reqs.txt": "-e git+https://example.org/requests.git#egg=requests  # don't upgrade\n"}, "requests"),
+        (["pip", "install", "requests", "-r", "reqs.txt"], {"reqs.txt": "requests-1.0-py3-none-any.whl\n"},
+         "requests"),
+        (["pip", "install", "requests", "-r", "reqs.txt"],
+         {"reqs.txt": "./w/requests-1.0-py3-none-any.whl[socks]\n"}, "requests"),
+        (["pip", "install", "requests", "-r", "reqs.txt"],
+         {"reqs.txt": "./w/requests-1.0-py3-none-any.whl ; python_version >= '3'\n"}, "requests"),
+        (["pip", "install", "requests", "requests-1.0-py3-none-any.whl"], {}, "requests"),
+        (["pip", "install", "requests", "requests @ file:///w/other-1.0-py3-none-any.whl"], {}, "requests"),
+        (["pip", "install", "requests", "-r", "reqs.txt"],
+         {"reqs.txt": "requests @ file:///w/other-1.0-py3-none-any.whl\n"}, "requests"),
+        (["pip", "install", "requests", "-r", "reqs.txt"],
+         {"reqs.txt": "./w/requests-1.0-py3-none-any.whl --config-settings=a=b\n"}, "requests"),
+        (["pip", "install", "requests", "-r", "reqs.txt"],
+         {"reqs.txt": "w/requests-1.0-py3-none-any.whl [socks]\n"}, "requests"),
+        (["pip", "install", "requests", "-r", "reqs.txt"],
+         {"reqs.txt": "./w/requests-1.0-py3-none-any.whl \\\n    --config-settings=a=b\n"}, "requests"),
+        # A local directory, archive or URL that does not say which project it is.
+        (["pip", "install", "requests", "-e", "./fork"], {}, "requests"),
+        (["pip", "install", "requests", "--editable=./fork"], {}, "requests"),
+        (["uv", "pip", "install", "requests", "-e", "./fork"], {}, "requests"),
+        (["uv", "pip", "install", "requests", "--editable=./fork"], {}, "requests"),
+        (["pip", "install", "requests", "./fork"], {}, "requests"),
+        (["pip", "install", "requests", "fork.tar.gz"], {}, "requests"),
+        (["pip", "install", "requests", "git+https://github.com/psf/requests"], {}, "requests"),
+        (["pip", "install", "requests", "https://files.example/fork.tar.gz"], {}, "requests"),
+        (["pipx", "inject", "app", "requests", "./fork"], {}, "requests"),
+        (["npm", "install", "-g", "lodash", "./fork"], {}, "lodash"),
+        (["npm", "install", "-g", "lodash", "fork.tgz"], {}, "lodash"),
+        (["npm", "install", "-g", "lodash", "fork.TGZ"], {}, "lodash"),
+        (["npm", "install", "-g", "lodash", "fork.tar.zst"], {}, "lodash"),
+        (["npm", "install", "-g", "lodash", "fork.TZST"], {}, "lodash"),
+        (["npm", "install", "-g", "lodash", "vendor/fork.tar.zst@1"], {}, "lodash"),
+        (["npm", "install", "-g", "lodash", "github:org/fork"], {}, "lodash"),
+        (["npm", "install", "-g", "lodash", "ftp://example.org/fork@1"], {}, "lodash"),
+        (["yarn", "add", "lodash", "link:fork@old"], {}, "lodash"),
+        (["npm", "install", "-g", "lodash", "git:fork@old"], {}, "lodash"),
+        (["npm", "install", "-g", "lodash", "git+ssh:fork@old"], {}, "lodash"),
+        # A URL is read whole, even with `@npm:` in it.
+        (["npm", "install", "-g", "lodash", "https://example.org/fork@npm:other"], {}, "lodash"),
+        (["npm", "install", "-g", "lodash", "https://example.org/fork@1"], {}, "lodash"),
+        (["npm", "install", "-g", "lodash", "vendor/fork@old"], {}, "lodash"),
+        (["npm", "install", "-g", "lodash", "fork.tgz@1"], {}, "lodash"),
+        (["npm", "install", "-g", "lodash", "file:fork@1"], {}, "lodash"),
+        (["pip", "install", "requests", "fork.tar.gz[extra]"], {}, "requests"),
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "fork.tar.gz[extra]\nrequests\n"}, "requests"),
+        (["pip", "install", "-r", "reqs.txt"],
+         {"reqs.txt": "fork.tar.gz; python_version >= '3'\nrequests\n"}, "requests"),
+        (["yarn", "add", "lodash", "fork.Tar.Gz"], {}, "lodash"),
+        (["pip", "install", "requests", "file:fork"], {}, "requests"),
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "file:fork\nrequests\n"}, "requests"),
+        (["npm", "install", "-g", "lodash", "lodash/lodash"], {}, "lodash"),
+        (["npm", "install", "-g", "lodash", "git+ssh://git@github.com/lodash/lodash.git"], {}, "lodash"),
+        (["npm", "install", "-g", "lodash", "git@github.com:org/fork.git"], {}, "lodash"),
+        (["yarn", "global", "add", "lodash", "git@github.com:org/fork.git"], {}, "lodash"),
+        (["npm", "install", "-g", "lodash", "https://example.org/lodash.tgz"], {}, "lodash"),
+        (["yarn", "global", "add", "lodash", "./fork"], {}, "lodash"),
+        (["yarn", "add", "lodash", "link:../fork"], {}, "lodash"),
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "-e ./fork\nrequests\n"}, "requests"),
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "./fork\nrequests\n"}, "requests"),
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "fork.tar.gz\nrequests\n"}, "requests"),
+        (["pip", "install", "-r", "reqs.txt"],
+         {"reqs.txt": "git+https://github.com/psf/requests\nrequests\n"}, "requests"),
+        (["pip", "install", "requests", "-r", "reqs.txt"],
+         {"reqs.txt": "-e git+https://github.com/psf/requests#egg=requests \\\n"}, "requests"),
+        (["pip", "install", "-r", "reqs.txt", "./fork"], {"reqs.txt": "requests\n"}, "requests"),
+        (["pip", "install", "requests", "-r", "reqs.txt"],
+         {"reqs.txt": "requests-1.0-py3-none-any.whl \\\n    --config-settings=a=b\n"}, "requests"),
+        (["pip", "install", "requests", "-r", "reqs.txt"],
+         {"reqs.txt": "w/requests-1.0-py3-none-any.whl \\\n    --config-settings=a=b\n"}, "requests"),
+        (["pip", "install", "requests", "-r", "reqs.txt"],
+         {"reqs.txt": "requests-1.0-py3-none-any.whl[socks] \\\n"}, "requests"),
+        (["pip", "install", "requests", "-r", "reqs.txt"],
+         {"reqs.txt": "w#1/requests-1.0-py3-none-any.whl\n"}, "requests"),
+        (["uv", "pip", "install", "-r", "reqs.txt"],
+         {"reqs.txt": "requests  # note \\\n-c cons.txt\n", "cons.txt": "requests<2\n"}, "requests"),
+        (["pip", "install", "requests", "-r", "reqs.txt"],
+         {"reqs.txt": "requests @ git+https://example.org/requests.git  # fork\n"}, "requests"),
+        (["pip", "install", "requests", "-r", "reqs.txt"],
+         {"reqs.txt": "./wheels/requests-1.0-py3-none-any.whl\n"}, "requests"),
+        (["pip", "install", "requests", "-r", "reqs.txt"],
+         {"reqs.txt": "https://files.example.org/requests-1.0-py3-none-any.whl#sha256=0123\n"}, "requests"),
+        (["pip", "install", "requests", "./wheels/requests-1.0-py3-none-any.whl"], {}, "requests"),
+        # An npm alias installs another package under the name.
+        (["npm", "install", "-g", "lodash", "lodash@npm:lodash-es@4.17.21"], {}, "lodash"),
+        (["npm", "install", "-g", "lodash", "lodash@npm:lodash-es"], {}, "lodash"),
+        # uv applies a specifier given to -P / --upgrade-package as a constraint.
+        (["uv", "pip", "install", "requests", "-P", "requests<2.30"], {}, "requests"),
+        (["uv", "pip", "install", "requests", "--upgrade-package", "requests<2.30"], {}, "requests"),
+        # --g is --global-option to pip 24.0, but --group from pip 25.
+        (["pip", "install", "--g", "dev", "requests"], {}, "requests"),
+        # A requirements file named by URL, or an include pre-flight cannot read or does not
+        # recognise, may hold the command back.
+        (["pip", "install", "requests", "-r", "https://example.org/reqs.txt"], {}, "requests"),
+        (["uv", "pip", "install", "requests", "-r", "https://example.org/reqs.txt"], {}, "requests"),
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "-r https://example.org/more.txt\nrequests\n"},
+         "requests"),
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "--requirem other.txt\nrequests\n",
+                                                 "other.txt": "-c cons.txt\n"}, "requests"),
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "--requirement\tother.txt\nrequests\n",
+                                                 "other.txt": "-c cons.txt\n"}, "requests"),
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "-r-other.txt\nrequests\n",
+                                                 "-other.txt": "-c cons.txt\n"}, "requests"),
+        (["pip", "--use-deprecated", "legacy-resolver", "install", "requests"], {}, "requests"),
+        (["pip", "install", "--ambiguous-or-unknown", "requests"], {}, "requests"),
+        (["pipx", "install", "requests", "--preinstall", "urllib3<2"], {}, "requests"),
+        (["pipx", "install", "requests", "--index-url", "https://mirror.example/simple"], {}, "requests"),
+        (["pipx", "install", "--system-site-packages", "requests"], {}, "requests"),
+        (["composer", "--prefer-lowest", "require", "monolog/monolog"], {}, "monolog/monolog"),
+        (["composer", "global", "require", "--prefer-lowest", "monolog/monolog"], {}, "monolog/monolog"),
+        # A requirements file pip reads but pre-flight does not: its options are not known.
+        (["pip", "install", "requests", "-r", "reqs.txt"], {"reqs.txt": "-r /etc/elsewhere/reqs.txt\n"},
+         "requests"),
+        (["pip", "install", "requests", "-r", "sub/reqs.txt"], {"sub/reqs.txt": "-r ../../outside.txt\n"},
+         "requests"),
+        (["pip", "install", "--prefer-binary", "requests"], {}, "requests"),
+        (["pip", "install", "--pre", "requests"], {}, "requests"),
+        (["pip", "install", "--only-binary=:all:", "requests"], {}, "requests"),
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "--prefer-binary\nrequests\n"}, "requests"),
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "--pre\nrequests\n"}, "requests"),
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "--only-binary :all:\nrequests\n"}, "requests"),
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "--use-feature fast-deps\nrequests\n"}, "requests"),
+        # pip starts a comment only at a `#` after whitespace, so the rest of the line is read.
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "--trusted-host example.org#x -c cons.txt\nrequests\n"},
+         "requests"),
+        (["composer", "require", "--prefer-lowest", "monolog/monolog"], {}, "monolog/monolog"),
+        # A local path's `#` is part of the path, so `./fork#egg=flask` names no project.
+        (["pip", "install", "requests", "./fork#egg=flask"], {}, "requests"),
+        (["pip", "install", "requests", "-r", "reqs.txt"], {"reqs.txt": "-e ./fork#egg=flask\n"}, "requests"),
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "./fork#egg=flask\nrequests\n"}, "requests"),
+        # pip 24.0 installs no wheel when --global-option is given.
+        (["pip", "install", "--global-option=--quiet", "requests"], {}, "requests"),
+        (["pip", "install", "--global-option", "--quiet", "requests"], {}, "requests"),
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "idna --global-option=--quiet\nrequests\n"}, "requests"),
+        (["pip", "install", "requests", "-r", "reqs.txt"], {"reqs.txt": "idna==3.7 --hash=sha256:abc --global-option x\n"},
+         "requests"),
+        # pip reads `#egg=` only from a URL, and drops it from a file: URL holding `../`.
+        (["pip", "install", "requests", "file:../fork#egg=flask"], {}, "requests"),
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "file:sub/../fork#egg=flask\nrequests\n"}, "requests"),
+        (["pip", "install", "requests", "./a://b#egg=flask"], {}, "requests"),
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "foo://h/x#egg=flask\nrequests\n"}, "requests"),
+        # An editable pip cannot name (a local directory, if one is so named) may be any project.
+        (["pip", "install", "-e", "git+fork#egg=flask", "requests"], {}, "requests"),
+        (["uv", "pip", "install", "--editable=git+fork#egg=flask", "requests"], {}, "requests"),
+        (["pip", "install", "requests", "-e", "file:fork#egg=requests"], {}, "requests"),
+        (["pip", "install", "requests", "--editable=git:fork#egg=requests"], {}, "requests"),
+        (["uv", "pip", "install", "requests", "-e", "file:fork#egg=requests"], {}, "requests"),
+        (["uv", "pip", "install", "requests", "--editable=svn:fork#egg=requests"], {}, "requests"),
+        # pip 26.3 names `name @ url` by its name, not its #egg=.
+        (["pip", "install", "requests", "-r", "reqs.txt"],
+         {"reqs.txt": '-e "requests @ git+https://e.org/f.git#egg=flask"\n'}, "requests"),
+        (["pip", "install", "requests", "-r", "reqs.txt"], {"reqs.txt": "requests @ file:fork\n"}, "requests"),
+        # An option behind a byte-order mark, an encoding declaration or an environment
+        # variable, a requirement joined to the next line, all of which pip reads.
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "\ufeff-c cons.txt\nrequests\n"}, "requests"),
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "# coding: utf-7\n+AC0-c cons.txt\nrequests\n"},
+         "requests"),
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "${PA_OPTS}\nrequests\n"}, "requests"),
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "requests\\\n<2.30\n"}, "requests"),
+        # Not UTF-8: pip decodes it in the locale's encoding, where \xa0 may be a space.
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": b"\xa0-c cons.txt\nrequests\n"}, "requests"),
+        # pip 26.3 reads a URL after leading control characters (urlsplit()).
+        (["pip", "install", "-r", "reqs.txt"], {"reqs.txt": "\x01git+file:fork#egg=requests\nrequests\n"},
+         "requests"),
+        (["pip", "install", "requests", "-e", "\x01git+file:fork#egg=requests"], {}, "requests"),
+        # uv builds a URL or an editable to learn its name, ignoring `#egg=`.
+        (["uv", "pip", "install", "requests", "-e", "file:///tmp/fork#egg=flask"], {}, "requests"),
+        (["uv", "pip", "install", "requests", "--editable=file:///tmp/fork#egg=flask"], {}, "requests"),
+        (["uv", "pip", "install", "requests", "git+https://e.org/fork.git#egg=flask"], {}, "requests"),
+        (["uv", "pip", "install", "-r", "reqs.txt"], {"reqs.txt": "git+https://e.org/fork.git#egg=flask\nrequests\n"},
+         "requests"),
+        (["uv", "pip", "install", "-r", "reqs.txt"], {"reqs.txt": "-e file:///tmp/fork#egg=flask\nrequests\n"},
+         "requests"),
+        # A URL to pip whatever the scheme's case, with or without `//`.
+        (["pip", "install", "FILE:fork", "requests"], {}, "requests"),
+        (["pip", "install", "http:fork.tar.gz", "requests"], {}, "requests"),
+    ])
+    def test_anything_that_may_hold_the_command_back_is_not_judged_at_the_latest(
+            self, tmp_path, capsys, argv, files, name):
+        (tmp_path / "cons.txt").write_text("requests<2.30\n")
+        for file, content in files.items():
+            (tmp_path / file).parent.mkdir(parents=True, exist_ok=True)
+            if isinstance(content, bytes):
+                (tmp_path / file).write_bytes(content)
+            else:
+                (tmp_path / file).write_text(content)
+        result, _, fetch = self._preflight(tmp_path, argv, {(name, None): [self.OLD]})
+        assert result is True
+        fetch.assert_not_called()
+        assert "have advisories for some versions" in capsys.readouterr().out
+
+    @pytest.mark.parametrize("argv", [
+        ["pip", "-q", "--isolated", "install", "--user", "-U", "--no-deps", "requests"],
+        ["pip", "install", "-qU", "--target", "out", "--force-reinstall", "requests"],
+        ["pip", "install", "-q", "--", "requests"],
+        ["uv", "--color", "never", "pip", "install", "-q", "--system", "--python", "3.12", "requests"],
+        ["uv", "-q", "tool", "install", "--force", "-p3.12", "requests"],
+        ["pipx", "install", "--force", "--python", "python3.12", "--suffix", "@2", "requests"],
+        ["composer", "-n", "require", "--no-update", "monolog/monolog"],
+    ])
+    def test_options_that_do_not_pick_a_version_keep_the_latest_judgement(self, tmp_path, capsys, argv):
+        name = "monolog/monolog" if argv[0] == "composer" else "requests"
+        result, seen, fetch = self._preflight(tmp_path, argv, {(name, None): [self.OLD]})
+        assert result is True
+        fetch.assert_called_once()
+        assert any(v == "26.0" for _, n, v in seen if n == name)
+
+    @pytest.mark.parametrize(("argv", "name"), [
+        (["npm", "update", "lodash"], "lodash"),
+        (["npm", "install", "lodash"], "lodash"),
+        (["yarn", "upgrade", "lodash"], "lodash"),
+        (["yarn", "global", "upgrade", "lodash"], "lodash"),
+        (["pnpm", "update", "lodash"], "lodash"),
+        (["pnpm", "add", "-g", "lodash"], "lodash"),
+        (["composer", "update", "monolog/monolog"], "monolog/monolog"),
+        (["composer", "global", "update", "monolog/monolog"], "monolog/monolog"),
+        (["pipenv", "install", "requests"], "requests"),
+        (["pipenv", "update", "requests"], "requests"),
+        (["uv", "add", "requests"], "requests"),
+        (["uv", "tool", "upgrade", "ruff"], "ruff"),
+        (["pipx", "reinstall", "httpie"], "httpie"),
+        (["pipx", "upgrade", "httpie"], "httpie"),
+    ])
+    def test_a_command_that_keeps_existing_ranges_is_not_judged_at_the_latest(self, tmp_path, capsys, argv, name):
+        # These resolve against a lock file, a manifest's range or the installed version.
+        result, _, fetch = self._preflight(tmp_path, argv, {(name, None): [self.OLD]})
+        assert result is True
+        fetch.assert_not_called()
+
+    @pytest.mark.parametrize(("argv", "name"), [
+        (["yarn", "add", "lodash"], "lodash"),
+        (["yarn", "global", "add", "lodash"], "lodash"),
+        (["composer", "global", "require", "monolog/monolog"], "monolog/monolog"),
+        (["pipx", "inject", "httpie", "requests"], "requests"),
+    ])
+    def test_a_command_that_installs_the_newest_is_judged_at_the_latest(self, tmp_path, capsys, argv, name):
+        result, seen, fetch = self._preflight(tmp_path, argv, {(name, None): [self.OLD]})
+        assert result is True
+        fetch.assert_called_once()
+        assert any(v == "26.0" for _, n, v in seen if n == name)
+
+    def test_a_missing_answer_is_unchecked(self, tmp_path, monkeypatch, capsys):
+        fake_open_db, FakeClient, FakeCache, _ = self._osv({})
+
+        async def no_answers(self, queries):
+            return []
+
+        monkeypatch.setattr(FakeClient, "batch_query", no_answers)
+        argv = ["pip", "install", "requests==2.32.0"]
+        ctx = runner_mod._Context(argv=argv, parsed=runner_mod._try_parse(argv), cwd=tmp_path)
+        with (
+            unittest.mock.patch("packagealert.storage.db.open_db", fake_open_db),
+            unittest.mock.patch("packagealert.osv.client.OsvClient", FakeClient),
+            unittest.mock.patch("packagealert.osv.cache.OsvCache", FakeCache),
+        ):
+            assert asyncio.run(_make_runner()._preflight(ctx)) is True
+        out = capsys.readouterr().out
+        assert "could not be checked" in out and "✓" not in out
+
+    def test_the_cooldown_gate_and_the_preflight_share_one_lookup(self, tmp_path):
+        runner = _make_runner()
+        fetch = unittest.mock.AsyncMock(return_value="26.0")
+        with unittest.mock.patch("packagealert.sandbox.cooldown.fetch_latest_version", fetch):
+            assert asyncio.run(runner._latest_version("PyPI", "pip")) == "26.0"
+            assert asyncio.run(runner._latest_version("pypi", "pip")) == "26.0"
+        fetch.assert_called_once()
+
+    def test_the_lock_file_scan_does_not_call_an_unpinned_entry_vulnerable(self, tmp_path, capsys):
+        from types import SimpleNamespace
+
+        fake_open_db, FakeClient, FakeCache, _ = self._osv({("lodash", None): [self.OLD]})
+        lock = tmp_path / "Pipfile.lock"
+        lock.write_bytes(b"updated content")
+        scan = SimpleNamespace(pinned=[], sources=["Pipfile.lock"], unpinned=[
+            SimpleNamespace(ecosystem="pypi", name="lodash", version=None, from_public_registry=True)])
+        snapshots: dict[Path, bytes | _LockUnreadable | None] = {lock: b"original content"}
+        with (
+            unittest.mock.patch("packagealert.storage.db.open_db", fake_open_db),
+            unittest.mock.patch("packagealert.osv.client.OsvClient", FakeClient),
+            unittest.mock.patch("packagealert.osv.cache.OsvCache", FakeCache),
+            unittest.mock.patch("packagealert.parsers.lockfiles.scan_lockfiles", return_value=scan),
+            unittest.mock.patch("packagealert.parsers.lockfiles.scan_project", return_value=scan),
+        ):
+            assert asyncio.run(_make_runner()._scan_updated_lock_files(tmp_path, snapshots)) is True
+        out = capsys.readouterr().out
+        assert "known vulnerabilities" not in out and "have advisories for some versions" in out
+        assert "Lock file scan: clean" not in out
+
+
+@pytest.mark.parametrize(("line", "bare"), [
+    ("requests", True), ("requests[socks]", True), ("requests ; python_version >= '3.9'", True),
+    ("requests>=2", False), ("requests<3,>=2", False), ("requests~=2.0", False), ("requests!=2.1", False),
+    ("requests @ https://example.org/requests.whl", False), ("requests --hash=sha256:00", False),
+])
+def test_is_bare_requirement(line, bare):
+    from packagealert.parsers.lockfiles import is_bare_requirement
+
+    assert is_bare_requirement(line) is bare
 
 
 class TestScanUpdatedLockFiles:
@@ -9765,3 +10956,10 @@ def test_write_files_are_bound_writable_in_place(tmp_path):
     for bad in (link, tmp_path / ".missing.lock"):
         with pytest.raises(ValueError, match="regular file"):
             build_cmd(["true"], [], write_files=[bad])
+
+
+def _patch_locale(monkeypatch: pytest.MonkeyPatch, api: str) -> None:
+    """Make the locale's encoding ISO 8859-15 as *api* reports it, and UTF-8 as the other does."""
+    for name in ("getpreferredencoding", "getencoding"):
+        encoding = "iso8859-15" if name == api else "utf-8"
+        monkeypatch.setattr(f"packagealert.parsers.lockfiles.locale.{name}", lambda *_, e=encoding: e)

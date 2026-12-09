@@ -1,14 +1,21 @@
 from __future__ import annotations
 
+import codecs
 import dataclasses
+import locale
 import logging
+import os
 import re
 import shlex
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from packagealert import safe_read
+
+if TYPE_CHECKING:
+    from packaging.requirements import Requirement
 
 log = logging.getLogger(__name__)
 
@@ -22,6 +29,9 @@ class LockedPackage:
     ecosystem: str
     is_dev: bool | None = None  # True/False = dev/prod known; None = unknown (format lacks the concept, or source data was unavailable)
     from_public_registry: bool = True  # see PackageSpec.from_public_registry
+    # True only for an unpinned requirement known to name no version constraint at all (a bare
+    # name, with extras or a marker at most), so the installer picks the newest version it can.
+    bare: bool = False
 
 
 @dataclass
@@ -137,7 +147,6 @@ def scan_project(root: Path, *, prod_only: bool = False) -> ProjectScan:
     return ProjectScan(sources=sources, pinned=pinned, unpinned=unpinned, dev_undetectable=dev_undetectable)
 
 
-_PINNED_RE = re.compile(r"^([A-Za-z0-9_.-]+)==([^\s;]+)")
 _PUBLIC_PYPI_INDEXES = frozenset({"https://pypi.org/simple", "https://pypi.python.org/simple"})
 # pip's requirements-file options (pip._internal.req.req_file.build_parser(),
 # pip 26.3): every long spelling, and the short ones, mapped to whether the
@@ -179,6 +188,15 @@ def _requirements_option_is_private(line: str) -> bool:
         if option in _REQ_INDEX_URL_OPTIONS:
             index_url = value
     return index_url is not None and not is_public_pypi_index(index_url)
+
+
+# Requirements-file options known not to change which release pip installs for an
+# unconstrained requirement; any other (a constraints file, an index, a binary preference,
+# pre-releases) may (see collect_requirements_packages()'s *holds*). --requirement is not one:
+# an include reaching option parsing is spelled in a way _req_include() does not read
+# (`--requirem f`, a tab, `-r-f`), so the file it names is not read here.
+_REQ_NEUTRAL_OPTIONS = frozenset({"--config-settings", "--editable", "--hash", "--no-require-hashes",
+                                  "--only-final", "--require-hashes", "--trusted-host"})
 
 
 def requirements_line_options(line: str) -> list[tuple[str, str | None]] | None:
@@ -234,6 +252,230 @@ def requirements_line_options(line: str) -> list[tuple[str, str | None]] | None:
 def _mark_private(packages: list[LockedPackage]) -> list[LockedPackage]:
     return [dataclasses.replace(p, from_public_registry=False) for p in packages]
 _UNPINNED_RE = re.compile(r"^([A-Za-z0-9_.-]+)")
+
+
+def is_bare_requirement(line: str) -> bool:
+    """Whether a requirements-file *line* names a package with no version constraint and no
+    URL. A line PEP 508 cannot parse (per-requirement options such as --hash included) counts
+    as constrained."""
+    req = _pep508(line)
+    return req is not None and req.url is None and not req.specifier
+
+
+def _pep508(text: str) -> Requirement | None:
+    """The name, extras, specifier and URL of the requirement *text*, parsed as PEP 508 without
+    its marker, which none of its readers needs (pip drops an empty one: `requests==2.29.0;`),
+    or None when it cannot be parsed."""
+    from packaging.requirements import InvalidRequirement, Requirement
+
+    try:
+        return Requirement(requirement_name_part(text))
+    except InvalidRequirement:
+        return None
+
+
+def direct_reference_name(line: str, *, egg: bool = True) -> str | None:
+    """The package name a direct-reference requirement installs (``name @ url``, a VCS or
+    archive URL with ``#egg=name``, or a wheel's path or URL), or None when it does not say.
+    *egg* False for uv, which never reads ``#egg=``: only ``name @ url`` and a wheel's file
+    name are trusted there. Never raises."""
+    if (req := _pep508(line)) is not None and req.url is not None:
+        return req.name  # `name @ …/other-1.0-py3-none-any.whl` installs it as name
+    if wheel := _wheel_reference_name(line):
+        return wheel
+    # A marker's `#egg=` (`os_name!="#egg=x"`) names nothing.
+    return egg_name(requirement_name_part(line)) if egg else None
+
+
+def egg_name(line: str) -> str | None:
+    """The project a requirement's URL names by its ``#egg=`` fragment, as pip reads it
+    (parse_req_from_line()), or None. *line* is the URL alone, without a marker. Only a URL
+    has a fragment (pip's is_url(): a scheme it fetches from, then a colon, so neither
+    ``./fork#egg=flask`` nor ``foo://h/x#egg=flask`` names one), and a ``file:`` URL holding
+    ``../`` is rebuilt from its path, which drops it."""
+    if (scheme := _pip_scheme(line)) is None or (scheme == "file" and "../" in line):
+        return None
+    return _egg_fragment(line)
+
+
+def editable_name(value: str, *, egg: bool = True) -> str | None:
+    """The project an editable (``-e VALUE``) installs as pip names it (parse_editable()),
+    or None when only a build says (a local directory) or pip refuses it: ``name @ url``
+    (pip 26.3; pip 24.0 refuses it), or the ``#egg=`` of a ``file:`` or VCS URL, which a
+    ``git:``/``svn:`` prefix makes ``git+git:``/``svn+svn:``. *egg* False for uv, which never
+    reads ``#egg=``; only ``name @ url`` is trusted there. Never raises."""
+    if (req := _pep508(value)) is not None and req.url is not None:
+        return req.name
+    if not egg:
+        return None
+    if value.lower().startswith("file:"):
+        return _egg_fragment(value)
+    for vcs in ("bzr", "git", "hg", "svn"):  # pip's vcs registry, in its order
+        if value.lower().startswith(f"{vcs}:"):
+            value = f"{vcs}+{value}"
+            break
+    scheme = _pip_scheme(value)
+    return _egg_fragment(value) if scheme is not None and "+" in scheme else None
+
+
+def _egg_fragment(url: str) -> str | None:
+    """The project a URL's ``#egg=`` names when it is a valid name (pip's Link.egg_fragment)."""
+    match = _EGG_RE.search(url)
+    return match.group(1) if match and _EGG_NAME_RE.fullmatch(match.group(1)) else None
+
+
+# pip's archive suffixes (pip._internal.utils.filetypes.ARCHIVE_EXTENSIONS).
+_PIP_ARCHIVE_SUFFIXES = (".whl", ".zip", ".tar.bz2", ".tbz", ".tar.xz", ".txz", ".tlz", ".tar.lz",
+                         ".tar.lzma", ".tar.gz", ".tgz", ".tar")
+
+
+def unnamed_source(requirement: str, *, egg: bool = True) -> bool:
+    """Whether *requirement* installs from a local path, a URL or an archive without saying
+    which project it is (``./fork``, ``git+https://…`` with no ``#egg=``, ``fork.tar.gz``): only
+    a build tells, so it may be any name the command also installs from the index. *egg* as
+    for direct_reference_name(). Never raises."""
+    if direct_reference_name(requirement, egg=egg):
+        return False
+    r = requirement_name_part(requirement)
+    # pip finds an archive by its path, without [extras] (`fork.tar.gz[extra]`).
+    path = _EXTRAS_SUFFIX_RE.sub("", r).strip()
+    return (r.startswith((".", "~")) or "/" in r or "\\" in r or _pip_url(r)
+            or _SCP_VCS_RE.match(r) is not None or _pip_archive(path))
+
+
+def _pip_archive(name: str) -> bool:
+    """Whether pip reads *name* as an archive file (is_archive_file()): its extension, as
+    pip's splitext() takes it (`.tar` joined to the next: `fork.tar.zip` is `.tar.zip`, an
+    index project), is an archive's."""
+    base, ext = os.path.splitext(name)
+    if base.lower().endswith(".tar"):
+        ext = base[-4:] + ext
+    return ext.lower() in _PIP_ARCHIVE_SUFFIXES
+
+
+def requirement_name_part(requirement: str) -> str:
+    """The part of *requirement* (one without per-requirement options) that pip reads as a
+    name, path or URL: what comes before its marker (pip's parse_req_from_line()), whose
+    strings (`os_name != "/"`, `os_name != "#egg=x"`) are never part of it. pip ends a URL at
+    `; ` rather than `;`; cut at `;`, a URL still starts with its scheme, and one with a `;`
+    before its `#egg=` is read as naming no project, which holds the command."""
+    return requirement.split(";", 1)[0].strip()
+
+
+def continued_index_name(argument: str) -> str | None:
+    """The index project a requirement continued onto the next line names when pip joins
+    the two, or None. *argument* is the line's requirement part, its trailing `\\` kept. pip
+    joins `fork.tar.gz\\` and `==1.0` into the project fork.tar.gz at 1.0, while the same
+    line before an option line is the archive, and pipx inject reads each line alone, so a
+    file or wheel named this way may also be that project. Never raises."""
+    if not argument.endswith("\\"):
+        return None
+    req = _pep508(argument.removesuffix("\\").strip())
+    return req.name if req is not None and req.url is None else None
+
+
+def _wheel_reference_name(line: str) -> str | None:
+    """The distribution a wheel named by path or URL installs, or None. Read as pip reads a
+    path or URL requirement: a marker after `;` (`; ` in a URL) and trailing [extras] are
+    not part of it, nor a URL's query or fragment. A URL urlsplit() rejects is None."""
+    from urllib.parse import unquote, urlsplit
+
+    is_url = _pip_url(line)
+    ref = _EXTRAS_SUFFIX_RE.sub("", line.split("; " if is_url else ";", 1)[0].strip()).strip()
+    if is_url:
+        try:
+            ref = urlsplit(ref).path
+        except ValueError:
+            return None
+    wheel = _PIP_WHEEL_RE.match(Path(unquote(ref)).name)
+    return wheel.group("name").replace("_", "-").lower() if wheel else None
+
+
+# The project a wheel's file name says it installs, as pip reads it: the name ends at the
+# first `-`, and a build tag (`requests-2.29.0-1-py3-none-any.whl`) is not part of it (pip
+# 24's Wheel.wheel_file_re; pip 25 and later use packaging's parse_wheel_filename(), which
+# also refuses a name or version that is not valid).
+_PIP_WHEEL_RE = re.compile(
+    r"(?P<name>[^\s-]+?)-(?P<ver>[^\s-]*?)(-(?P<build>\d[^-]*?))?-(?P<pyver>[^\s-]+?)"
+    r"-(?P<abi>[^\s-]+?)-(?P<plat>[^\s-]+?)\.whl\Z")
+
+
+# The schemes pip's is_url() accepts: its own and every VCS backend's (vcs.all_schemes), the
+# same in pip 24.0 and 26.3.
+_PIP_URL_SCHEMES = frozenset({
+    "file", "ftp", "http", "https",
+    "bzr+file", "bzr+ftp", "bzr+http", "bzr+https", "bzr+lp", "bzr+sftp", "bzr+ssh",
+    "git+file", "git+git", "git+http", "git+https", "git+ssh",
+    "hg+file", "hg+http", "hg+https", "hg+ssh", "hg+static-http",
+    "svn+file", "svn+http", "svn+https", "svn+ssh", "svn+svn",
+})
+
+
+def _pip_url(requirement: str) -> bool:
+    """Whether pip reads *requirement* as a URL: a `://` (a direct reference `name @ url`
+    among them), or a scheme pip fetches from followed by its colon (``file:fork.tar.gz``,
+    ``git+file:fork``; pip's is_url()). A bare name such as ``http`` is no URL."""
+    return "://" in requirement or _pip_scheme(requirement.strip()) is not None
+
+
+def _pip_scheme(text: str) -> str | None:
+    """The scheme of *text* when pip's is_url() reads it as a URL (the part before its first
+    colon, lower-cased, among the schemes pip fetches from), else None."""
+    # pip 26.3 splits it with urlsplit(), which drops leading control characters and spaces
+    # and every tab and line break.
+    text = text.lstrip(_C0_CONTROL_OR_SPACE).translate(_URL_BYTES_REMOVED)
+    scheme, colon, _ = text.partition(":")
+    return scheme.lower() if colon and scheme.lower() in _PIP_URL_SCHEMES else None
+
+
+_C0_CONTROL_OR_SPACE = "".join(map(chr, range(0x21)))
+_URL_BYTES_REMOVED = str.maketrans("", "", "\t\r\n")
+
+
+def exact_pin(line: str) -> tuple[str, str] | None:
+    """(name, version) when the requirement *line* pins one version exactly
+    (``requests==2.29.0``, ``requests[socks] == 2.29.0``, ``requests===2.29.0``,
+    ``requests==2.29.0,<3``), else None. Its marker and per-requirement options do not
+    count. Never raises."""
+    req = _pep508(_requirement_argument(line).removesuffix("\\").strip())
+    if req is None:
+        return None
+    exact = {s.version for s in req.specifier if s.operator in ("==", "===") and not s.version.endswith("*")}
+    if req.url is not None or len(exact) != 1:
+        return None
+    version = exact.pop()
+    try:
+        allowed = req.specifier.contains(version, prereleases=True)  # `==2.29.0,<3` is 2.29.0 too
+    except ValueError:
+        allowed = False
+    return (req.name, version) if allowed else None
+
+
+_EXTRAS_SUFFIX_RE = re.compile(r"(?<=.)\[[^\]]+\]\Z")  # pip's _strip_extras(): `^(.+)(\[[^\]]+\])$`
+
+
+def _requirement_argument(line: str) -> str:
+    """The requirement part of a requirements-file *line* (its comment removed), before its
+    per-requirement options, split as pip's break_args_options() splits it. A trailing `\\`
+    stays: pip joins such a line to the next (`x.whl\\` then `==1.0` names a project, not a
+    wheel), but uv and pipx can read the next line as a requirement of its own, so lines are
+    never joined."""
+    args: list[str] = []
+    for token in line.split(" "):
+        if token.startswith("-"):
+            break
+        args.append(token)
+    return " ".join(args).strip()
+
+
+# pip's Link._egg_fragment(): the first `egg=` after a `#` or `&` anywhere in the URL, which must
+# be a project name whole (`#egg=a&egg=b` installs a; an invalid one is an error).
+_EGG_RE = re.compile(r"[#&]egg=([^&]*)")
+_EGG_NAME_RE = re.compile(r"[A-Z0-9]|[A-Z0-9][A-Z0-9._-]*[A-Z0-9]", re.IGNORECASE)
+# pip's comment rule: a `#` at the start of a line or after whitespace (a URL's `#egg=` is not one).
+_PIP_COMMENT_RE = re.compile(r"(^|\s+)#.*$")
+
+
 # Scp-style VCS ref: git@host:path (colon not slash after hostname).
 _SCP_VCS_RE = re.compile(r"^git@[^/:]+:[^/]")
 
@@ -286,6 +528,139 @@ def _find_project_root(start: Path) -> Path:
         if parent == current:
             return start.resolve()
         current = parent
+
+
+# The byte-order marks pip looks for, and the PEP 263 declaration it reads on a `#` line among
+# the first two (req_file.py's _decode_req_file(), utils/encoding.py in pip 24.0). The marks are
+# in pip 26.3's order: a UTF-32-LE mark starts with the UTF-16-LE one, and pip 24.0, testing
+# UTF-16 first, decodes such a file into lines holding NULs and installs nothing from it.
+_PIP_BOMS = (
+    (codecs.BOM_UTF8, "utf-8"), (codecs.BOM_UTF32, "utf-32"), (codecs.BOM_UTF32_BE, "utf-32-be"),
+    (codecs.BOM_UTF32_LE, "utf-32-le"), (codecs.BOM_UTF16, "utf-16"), (codecs.BOM_UTF16_BE, "utf-16-be"),
+    (codecs.BOM_UTF16_LE, "utf-16-le"),
+)
+_PEP263_ENCODING_RE = re.compile(rb"coding[:=]\s*([-\w.]+)")
+
+# An environment variable pip puts in a requirements line (expand_env_variables()).
+_PIP_ENV_VAR_RE = re.compile(r"\$\{[A-Z0-9_]+\}")
+
+
+def read_requirements_text(path: Path, *, utf8: bool = False) -> tuple[list[str], bool] | None:
+    """Each text of a requirements file as a pip decodes it, and whether they are one: after a
+    byte-order mark in that mark's encoding, else in the encoding a PEP 263 declaration names,
+    else as UTF-8 (pip 25.0 and later) and in the locale's encoding (pip 24.0 always, later
+    pips when the file is not UTF-8), where a byte may be a line break or a space. A file that
+    is not UTF-8 is read with such a byte replaced as well, and is never one. *utf8*: uv or
+    pipx inject may read it too, which never read a declaration: uv decodes after a UTF-8 or
+    UTF-16 byte-order mark and otherwise as UTF-8 (uv-fs read_to_string_transcode()), pipx
+    inject as UTF-8 (pipx 1.19.3 drops a UTF-8 mark, earlier ones refuse the line holding it),
+    so that text is read as well, unless they refuse the file. None when no tool's text can be decoded. Raises OSError, as safe_read does."""
+    data = safe_read.read_bytes(path)
+    readings = _pip_readings(data)
+    texts, exact = readings if readings is not None else ([], False)
+    if utf8 and (text := _utf8_reading(data)) is not None:
+        _add_reading(texts, text)
+        exact = exact and len(texts) == 1
+    return (texts, exact) if texts else None
+
+
+def _pip_readings(data: bytes) -> tuple[list[str], bool] | None:
+    """read_requirements_text()'s texts as pip decodes them."""
+    encoding = "utf-8"
+    for bom, name in _PIP_BOMS:
+        if data.startswith(bom):
+            data, encoding = data[len(bom):], name
+            break
+    else:
+        for first in data.split(b"\n")[:2]:
+            if first[:1] == b"#" and (declared := _PEP263_ENCODING_RE.search(first)):
+                encoding = declared.group(1).decode("ascii")
+                break
+        else:
+            return _locale_readings(data)
+    try:
+        return [data.decode(encoding)], True
+    except (LookupError, UnicodeDecodeError):
+        return None
+
+
+# The byte-order marks uv sniffs (encoding_rs's decoder); a file without one is UTF-8.
+_UTF8_READER_BOMS = (
+    (codecs.BOM_UTF8, "utf-8"), (codecs.BOM_UTF16_LE, "utf-16-le"), (codecs.BOM_UTF16_BE, "utf-16-be"),
+)
+
+
+def _utf8_reading(data: bytes) -> str | None:
+    """A requirements file's text as uv decodes it: a byte it cannot decode is replaced after a
+    byte-order mark, and without one uv and pipx inject refuse the file, which is None."""
+    for bom, encoding in _UTF8_READER_BOMS:
+        if data.startswith(bom):
+            return data[len(bom):].decode(encoding, errors="replace")
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+def _locale_readings(data: bytes) -> tuple[list[str], bool]:
+    """read_requirements_text() of a file with no byte-order mark or encoding declaration. The
+    locale's encoding is locale.getpreferredencoding(False) to pip 26.1 and earlier and
+    locale.getencoding() to pip 26.2 and later on Python 3.11 and later, which differ in
+    Python's UTF-8 mode; each is read for every file, since pip 24.0 may run under a Python
+    that is not in UTF-8 mode, where its getpreferredencoding(False) is this one's
+    getencoding()."""
+    try:
+        texts, exact = [data.decode("utf-8")], True
+    except UnicodeDecodeError:
+        texts, exact = [data.decode("utf-8", errors="replace")], False
+    for name in dict.fromkeys((locale.getpreferredencoding(False), locale.getencoding())):
+        try:
+            if codecs.lookup(name).name != "utf-8":
+                _add_reading(texts, data.decode(name))
+        except (LookupError, UnicodeDecodeError):
+            pass  # that pip cannot decode it either, and installs nothing
+    return texts, exact and len(texts) == 1
+
+
+def _add_reading(texts: list[str], text: str) -> None:
+    """Add *text* to *texts* unless one of them reads alike outside comments."""
+    if all(_without_comments(text) != _without_comments(other) for other in texts):
+        texts.append(text)
+
+
+def _without_comments(text: str) -> list[str]:
+    return [_PIP_COMMENT_RE.sub("", line).strip() for line in text.splitlines()]
+
+
+def pip_joined_lines(lines: list[str]) -> list[str]:
+    """The lines pip makes by joining a line ending in ``\\`` to the next (join_lines(): every
+    ``\\`` at either end of the continued line dropped, the next appended as it is, a comment
+    ending the run), each one it joined or stripped. Read beside the lines as they are, which
+    pipx inject reads alone: ``evil\\`` then ``pkg==1.0`` is ``evilpkg==1.0`` to pip."""
+    joined: list[str] = []
+    run: list[str] = []
+    for line in lines:
+        comment = line.lstrip().startswith("#")
+        if line.endswith("\\") and not comment:
+            run.append(line.strip("\\"))
+            continue
+        if run:
+            joined.append("".join([*run, " " + line if comment else line]))
+            run = []
+    if run:
+        joined.append("".join(run))
+    return joined
+
+
+def _joins_next_line(raw: str, following: list[str]) -> bool:
+    """Whether pip joins *raw*, a line of a requirements file, to the next one in *following*
+    so that the pair reads otherwise than each alone (join_lines(): a line ending in `\\`
+    that is not a comment). A next line that is blank, a comment or one of the options pip
+    keeps for the requirement (``--hash``, ``--config-settings``) reads the same either way."""
+    if not raw.endswith("\\") or raw.lstrip().startswith("#") or not following:
+        return False
+    nxt = _PIP_COMMENT_RE.sub("", following[0]).strip()
+    return bool(nxt) and not nxt.startswith(("--hash", "--config-settings"))
 
 
 def _req_include(line: str) -> str | None:
@@ -659,25 +1034,72 @@ def _collect_pylock_packages(
     return pinned, unpinned
 
 
+def include_readings(path: Path, given: Path, include: str) -> list[tuple[Path, Path]]:
+    """Each file a requirements file's relative include may name, with the path it is named by.
+
+    *path* is the including file resolved and *given* the path the command names it by. pip
+    24.0 opens the include joined to *given*'s directory, pip 26.3 normalises that join first,
+    and a link to the file leads to another directory, whose include a reader of the resolved
+    file would take. A file's own includes are read beside the path naming it.
+    """
+    joined = given.parent / include
+    beside_target = path.parent / include
+    return sorted({
+        (Path(os.path.realpath(joined)), joined),
+        (Path(os.path.realpath(os.path.normpath(joined))), Path(os.path.normpath(joined))),
+        (beside_target.resolve(), beside_target),
+    })
+
+
+# A requirements file resolved, with what decides where pip reads its includes: pip 24.0
+# opens them through the directory it was named in, pip 26.3 normalises that name first.
+ReadName = tuple[Path, str, str]
+
+
+def read_name(path: Path, given: Path) -> ReadName:
+    """*path* (resolved) as read under *given*, the name the command or an include gave it:
+    two names giving one read_name() read the same includes."""
+    return path, os.path.realpath(given.parent), os.path.normpath(given.parent)
+
+
+# How many names one requirements file is read under before the command is held: each name
+# reads its includes in its own directory, and a link into an ancestor makes names without end.
+_MAX_REQ_FILE_NAMES = 8
+
+
 def collect_requirements_packages(
     path: Path,
-    visited: set[Path] | None = None,
+    visited: set[ReadName] | None = None,
     allowed_root: Path | None = None,
     *,
     is_system_python_target: bool = False,
-    _private: list[bool] | None = None,
+    _privacy: dict[ReadName, bool] | None = None,
+    holds: list[bool] | None = None,
+    direct: list[str] | None = None,
+    as_given: Path | None = None,
+    egg_names: bool = True,
+    utf8: bool = False,
 ) -> tuple[list[LockedPackage], list[LockedPackage]]:
     """Parse *path* and all transitively included requirement files.
 
     Returns ``(pinned, unpinned)`` combining results from all included files.
-    *visited* prevents re-processing files and breaks cycles.
+    *visited* holds each file read with the name it was read under (read_name()), so a file
+    is read again only where its includes may lead elsewhere, and a file read under more
+    than _MAX_REQ_FILE_NAMES names holds the command instead.
 
     *allowed_root* constrains recursive includes: any -r path that resolves
-    outside this directory is silently skipped.  Callers should pass the
-    project root (e.g. cwd) so that monorepo patterns like
+    outside this directory is not read (and counts in *holds*). Callers should
+    pass the project root (e.g. cwd) so that monorepo patterns like
     ``requirements/base.txt`` including ``../root.txt`` work, while traversal
-    to ``../../../../etc/passwd`` is blocked.  Defaults to the parent of the
-    initial *path* when not provided.
+    to ``../../../../etc/passwd`` is blocked. Defaults to the nearest directory
+    above the initial *path* holding a project marker (_find_project_root()).
+
+    An index option (a non-PyPI ``--index-url``, or any ``--extra-index-url``,
+    ``--find-links`` or ``--no-index``) marks every requirement of the tree not from the
+    public registry when every text of the file (read_requirements_text()) sends the
+    install there, by its own option lines or an include. An include does so only when
+    every file it may name does (include_readings()); one not read, outside
+    *allowed_root*, does not.
 
     *is_system_python_target* should be the invoking command's
     `ParsedInstall.is_system_python_target` (`uv pip sync`/`uv pip install
@@ -697,65 +1119,173 @@ def collect_requirements_packages(
     ``requirements.toml``) must still be read as requirements.txt. Not
     itself recursive (a pylock.toml has no -r-style include directive), so
     *visited*/*allowed_root* don't apply to it.
+
+    *holds*, when given, receives True for each option line in the tree under which pip may
+    install something other than the newest release of an unconstrained requirement (any
+    option but those in _REQ_NEUTRAL_OPTIONS, or a line pip cannot parse), and for each
+    include that is not read here. pip applies such an option to the whole command, so a
+    caller reading several files passes one list to all of them. An unpinned entry's
+    ``bare`` describes its own line alone.
+
+    *direct*, when given, receives the name each direct reference installs (``name @ url``,
+    a VCS URL with ``#egg=name``, an editable one, a wheel's path or URL), which is not
+    returned as an entry.
+
+    *as_given* is *path* as the command names it (absolute, links unresolved), when *path*
+    is not: pip reads an include relative to it.
+
+    *egg_names* False when uv or pipx inject may read the file: uv never names a URL or
+    editable by ``#egg=`` (only ``name @ url`` and a wheel's file name are trusted here), so
+    another one holds the command. *utf8* (or *egg_names* False): the file is also read as uv
+    and pipx inject decode it (read_requirements_text()).
     """
     if visited is None:
         visited = set()
+    # The file as the command names it: pip reads an include beside it, not beside the
+    # file a link leads to.
+    given = as_given if as_given is not None else path if path.is_absolute() else Path.cwd() / path
     path = path.resolve()
     if allowed_root is None:
         allowed_root = _find_project_root(path.parent)
-    if path in visited:
+    read_as = read_name(path, given)
+    if read_as in visited:
         return [], []
-    visited.add(path)
+    if sum(seen[0] == path for seen in visited) >= _MAX_REQ_FILE_NAMES:
+        held = [] if holds is None else holds
+        held.append(True)  # a link leading back into its own directory names it without end
+        return [], []
+    visited.add(read_as)
 
     if _is_pylock_filename(path.name):
         return _collect_pylock_packages(
             path, cwd=allowed_root, is_system_python_target=is_system_python_target
         )
 
-    top = _private is None
-    private: list[bool] = [] if _private is None else _private
+    top = _privacy is None
+    privacy: dict[ReadName, bool] = {} if _privacy is None else _privacy
+    held: list[bool] = [] if holds is None else holds
     pinned: list[LockedPackage] = []
     unpinned: list[LockedPackage] = []
     try:
-        lines = safe_read.read_text(path, errors="replace").splitlines()
+        text = read_requirements_text(path, utf8=utf8 or not egg_names)
     except OSError:
+        text = None  # pip may read it (an include named by URL, say), but it is not read here
+    if text is None:
+        held.append(True)  # nor one in an encoding pip reads it in and Python cannot
         return pinned, unpinned
+    texts, exact = text
+    if not exact:
+        held.append(True)
+    # Each line alone, as pipx inject reads its -r file, then each line pip joins, of every
+    # text a pip may decode.
+    entries: list[tuple[int, str, list[str]]] = []
+    for index, text in enumerate(texts):
+        lines = text.splitlines()
+        entries += [(index, raw, lines[number + 1:number + 2]) for number, raw in enumerate(lines)]
+        entries += [(index, raw, []) for raw in pip_joined_lines(lines)]
+    # Whether each text sends the install to an index other than PyPI, by its own option
+    # lines or a file it includes. Only the tool reading that text follows it.
+    text_private = [False] * len(texts)
 
-    for raw in lines:
-        line = raw.split("#")[0].strip()
+    for text_index, raw, following in entries:
+        line = _PIP_COMMENT_RE.sub("", raw).strip()  # as pip reads it: `#egg=` in a URL is no comment
         if not line:
             continue
+        if _PIP_ENV_VAR_RE.search(line) or _joins_next_line(raw, following):
+            # pip reads this line with an environment variable's value in place of `${NAME}`,
+            # or joined to the next one (a requirement continued onto its own options excepted),
+            # and either may make it an option or another requirement.
+            held.append(True)
         include = _req_include(line)
         if include:
             if Path(include).is_absolute():
+                held.append(True)  # pip reads it, but it is not read here
                 continue
-            ref_path = (path.parent / include).resolve()
-            if not ref_path.is_relative_to(allowed_root):
-                continue
-            p, u = collect_requirements_packages(
-                ref_path, visited, allowed_root, is_system_python_target=is_system_python_target,
-                _private=private,
-            )
-            pinned.extend(p)
-            unpinned.extend(u)
+            # Each file pip may read for it is read, and the command held when they are not one.
+            readings = include_readings(path, given, include)
+            if len({ref_path for ref_path, _ in readings}) > 1:
+                held.append(True)
+            # The include makes this text private only when every file pip may read for it does.
+            reading_private: list[bool] = []
+            for ref_path, ref_given in readings:
+                if not ref_path.is_relative_to(allowed_root):
+                    held.append(True)
+                    reading_private.append(False)
+                    continue
+                p, u = collect_requirements_packages(
+                    ref_path, visited, allowed_root, is_system_python_target=is_system_python_target,
+                    _privacy=privacy, holds=held, direct=direct, as_given=ref_given, egg_names=egg_names, utf8=utf8,
+                )
+                pinned.extend(p)
+                unpinned.extend(u)
+                reading_private.append(bool(privacy.get(read_name(ref_path, ref_given))))
+            if reading_private and all(reading_private):
+                text_private[text_index] = True
             continue
         if line.startswith("-"):
+            line = line.removesuffix("\\").strip()
             if _requirements_option_is_private(line):
-                private.append(True)
+                text_private[text_index] = True
+            options = requirements_line_options(line)
+            if options is None or any(name not in _REQ_NEUTRAL_OPTIONS for name, _value in options):
+                held.append(True)
+            else:
+                # An editable installs its own copy of a name. A VCS one says which
+                # (`-e git+…#egg=name`); a local directory does not, so it holds the command.
+                for name, value in options:
+                    if name != "--editable":
+                        continue
+                    if not value or not (editable := editable_name(value, egg=egg_names)):
+                        held.append(True)
+                    elif direct is not None:
+                        direct.append(editable)
             continue
+        # pip ignores a requirement line's options but its own: --hash, --config-settings and,
+        # in pip 24.0, --global-option, which then installs no wheel for any requirement
+        # (check_legacy_setup_py_options()). The option table here is pip 26.3's, which has no
+        # --global-option, so a line carrying it in any spelling cannot be read, and holds.
+        if requirements_line_options(line.removesuffix("\\").strip()) is None:
+            held.append(True)
         # Skip local paths (./pkg, ../pkg, /abs/path), VCS URLs — scheme-based
-        # (git+https://, git+ssh://, etc.) and scp-style (git@host:path).
+        # (git+https://, git+ssh://, etc.) and scp-style (git@host:path) — and wheel files.
         # _UNPINNED_RE would otherwise extract "git" or "." as a package name.
-        if line.startswith((".", "/", "git+", "hg+", "svn+", "bzr+")) or "://" in line or _SCP_VCS_RE.match(line):
+        argument = _requirement_argument(line)
+        # Without a trailing `\`: `./w/x-1.0-py3-none-any.whl \` still installs x.
+        continued = argument.removesuffix("\\").strip()
+        part = requirement_name_part(continued)  # a marker's strings (`os_name != "/"`) are no path
+        if (part.startswith((".", "/", "git+", "hg+", "svn+", "bzr+")) or _pip_url(part)
+                or _SCP_VCS_RE.match(part) or _wheel_reference_name(argument) or direct_reference_name(argument)):
+            if not (name := direct_reference_name(continued, egg=egg_names)):
+                held.append(True)  # a local directory or archive, or a URL with no #egg=: any name
+            elif direct is not None:
+                direct.append(name)
             continue
-        m = _PINNED_RE.match(line)
-        if m:
-            pinned.append(LockedPackage(name=m.group(1), version=m.group(2), ecosystem="pypi"))
+        if direct is not None and continued != argument and (name := _wheel_reference_name(continued)):
+            # pip joins `x-1.0-py3-none-any.whl \` to the next line: a wheel before an option
+            # line or the end of the file, an index project before `==1.0`. Both are counted.
+            direct.append(name)
+        if unnamed_source(continued):
+            # An archive named by its file (`fork.tar.gz`): pip installs the file, even when it
+            # warns that no such file exists, so it is no index package, unless pip joins it to
+            # a version on the next line (`fork.tar.gz\` then `==1.0`).
+            held.append(True)
+            if index := continued_index_name(argument):
+                unpinned.append(LockedPackage(name=index, version=None, ecosystem="pypi"))
+            continue
+        if pin := exact_pin(line):
+            pinned.append(LockedPackage(name=pin[0], version=pin[1], ecosystem="pypi"))
             continue
         m = _UNPINNED_RE.match(line)
         if m:
-            unpinned.append(LockedPackage(name=m.group(1), version=None, ecosystem="pypi"))
-    if top and private:
-        # An index option anywhere in the tree applies to every requirement in it.
+            unpinned.append(LockedPackage(name=m.group(1), version=None, ecosystem="pypi",
+                                          bare=is_bare_requirement(line)))
+    if top:
+        # A line pip joins is read joined as well as alone, which may name one entry twice.
+        pinned = list({dataclasses.astuple(p): p for p in pinned}.values())
+        unpinned = list({dataclasses.astuple(p): p for p in unpinned}.values())
+    # Private only when every text is: a package one reading fetches from PyPI is looked up.
+    privacy[read_as] = all(text_private)
+    if top and privacy[read_as]:
+        # Every text sends the install to the index, which then applies to every requirement.
         return _mark_private(pinned), _mark_private(unpinned)
     return pinned, unpinned

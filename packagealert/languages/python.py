@@ -38,11 +38,25 @@ from packagealert.languages.base import (
 )
 from packagealert.models.risk import RiskSignal
 from packagealert.parsers.lockfiles import (
+    _MAX_REQ_FILE_NAMES,
+    _PIP_COMMENT_RE,
     _QUOTED_RE,
+    ReadName,
     _find_project_root,
     _marker_references_python_version,
+    _pip_url,
+    _requirement_argument,
     _requirements_option_is_private,
+    direct_reference_name,
+    exact_pin,
+    include_readings,
+    is_bare_requirement,
     is_public_pypi_index,
+    pip_joined_lines,
+    read_name,
+    read_requirements_text,
+    requirement_name_part,
+    unnamed_source,
 )
 from packagealert.parsers.wheel import parse_wheel_filename
 from packagealert.safe_output import make_console
@@ -173,7 +187,6 @@ _EXEC_RE = re.compile(r"\b(exec|eval|compile)\s*\(", re.MULTILINE)
 _MAX_FILE_SIZE = 512 * 1024
 
 # Requirements-file line regexes
-_PINNED_RE = re.compile(r"^([A-Za-z0-9_.-]+)==([^\s;]+)")
 _UNPINNED_RE = re.compile(r"^([A-Za-z0-9_.-]+)")
 _SCP_VCS_RE = re.compile(r"^git@[^/:]+:[^/]")
 
@@ -254,39 +267,56 @@ def _req_include(line: str) -> str | None:
 
 def _parse_requirements_txt(
     path: Path,
-    visited: set[Path] | None = None,
+    visited: set[ReadName] | None = None,
     allowed_root: Path | None = None,
-    _private: list[bool] | None = None,
+    _privacy: dict[ReadName, bool] | None = None,
+    as_given: Path | None = None,
 ) -> list[PackageSpec]:
     """Parse a requirements.txt file recursively, returning PackageSpec objects.
 
     *allowed_root* constrains recursive includes: any -r path resolving outside
-    this directory is silently skipped.  Defaults to the parent of the initial
-    *path*; callers should pass the project root for broader monorepo support.
+    this directory is not read.  Defaults to the nearest directory above
+    *path* holding a project marker, or *path*'s own directory when none does.
 
     An index option anywhere in the tree (a non-PyPI ``--index-url``, or any
     ``--extra-index-url``, ``--find-links`` or ``--no-index``) applies to every
-    requirement, so all of them are then marked not from the public registry.
+    requirement, so all of them are then marked not from the public registry, when every
+    text of the file read (read_requirements_text()) sends the install there. An include
+    sends a text there only when every file it may name does; one not read, outside
+    *allowed_root*, does not.
+
+    An include is read beside the file as it is named (*as_given*, by default *path*) and
+    beside the file a link leads to, as collect_requirements_packages() reads it.
     """
     if visited is None:
         visited = set()
+    given = as_given if as_given is not None else path if path.is_absolute() else Path.cwd() / path
     path = path.resolve()
     if allowed_root is None:
         allowed_root = _find_project_root(path.parent)
-    if path in visited:
+    read_as = read_name(path, given)
+    if read_as in visited or sum(seen[0] == path for seen in visited) >= _MAX_REQ_FILE_NAMES:
         return []
-    visited.add(path)
-    top = _private is None
-    private: list[bool] = [] if _private is None else _private
+    visited.add(read_as)
+    top = _privacy is None
+    privacy: dict[ReadName, bool] = {} if _privacy is None else _privacy
 
     results: list[PackageSpec] = []
     try:
-        lines = safe_read.read_text(path, errors="replace").splitlines()
+        # As pip decodes it (a BOM, a coding declaration, the locale), and as uv does.
+        text = read_requirements_text(path, utf8=True)
     except OSError:
         return results
+    if text is None:
+        return results
+    # Each line alone, as pipx inject reads it, and as pip joins them, of every text read.
+    entries = [(index, raw) for index, t in enumerate(text[0]) for lines in [t.splitlines()]
+               for raw in [*lines, *pip_joined_lines(lines)]]
+    # Whether each text sends the install to an index other than PyPI (see collect_requirements_packages()).
+    text_private = [False] * len(text[0])
 
-    for raw in lines:
-        line = raw.split("#")[0].strip()
+    for text_index, raw in entries:
+        line = _PIP_COMMENT_RE.sub("", raw).strip()
         if not line:
             continue
         include = _req_include(line)
@@ -294,29 +324,45 @@ def _parse_requirements_txt(
             if Path(include).is_absolute():
                 log.debug("Skipping absolute requirements include: %s", include)
                 continue
-            ref_path = (path.parent / include).resolve()
-            if not ref_path.is_relative_to(allowed_root):
-                log.debug("Skipping out-of-root requirements include: %s", ref_path)
-                continue
-            results.extend(_parse_requirements_txt(ref_path, visited, allowed_root, private))
+            # The include makes this text private only when every file pip may read for it does.
+            reading_private: list[bool] = []
+            for ref_path, ref_given in include_readings(path, given, include):
+                if not ref_path.is_relative_to(allowed_root):
+                    log.debug("Skipping out-of-root requirements include: %s", ref_path)
+                    reading_private.append(False)
+                    continue
+                results.extend(_parse_requirements_txt(ref_path, visited, allowed_root, privacy, ref_given))
+                reading_private.append(bool(privacy.get(read_name(ref_path, ref_given))))
+            if reading_private and all(reading_private):
+                text_private[text_index] = True
             continue
         if line.startswith("-"):
-            if _requirements_option_is_private(line):
-                private.append(True)
+            if _requirements_option_is_private(line.removesuffix("\\").strip()):
+                text_private[text_index] = True
             continue
-        # Skip local paths (./pkg, ../pkg, /abs/path) and VCS URLs
-        if line.startswith((".", "/", "git+", "hg+", "svn+", "bzr+")) or "://" in line or _SCP_VCS_RE.match(line):
+        # Skip local paths (./pkg, ../pkg, /abs/path), VCS URLs, and a wheel or archive named
+        # by its file (requests-1.0-py3-none-any.whl, fork.tar.gz): none is an index package.
+        # Read as pip reads it: without per-requirement options, and with no marker, whose
+        # strings (`os_name != "/"`) are no path. A line continued onto the next (`x \`) is
+        # the project pip makes of it when it joins the two, if it names one: a file or wheel
+        # named so (`fork.tar.gz\` then `==1.0`) is that project too.
+        argument = _requirement_argument(line)
+        part = requirement_name_part(argument)
+        if (part.startswith((".", "/", "git+", "hg+", "svn+", "bzr+")) or _pip_url(part)
+                or _SCP_VCS_RE.match(part) or unnamed_source(argument) or direct_reference_name(argument)):
             continue
-        m = _PINNED_RE.match(line)
-        if m:
-            name = _normalize_name(m.group(1))
-            results.append(PackageSpec(name=name, version=m.group(2), ecosystem="PyPI"))
+        if pin := exact_pin(line):
+            results.append(PackageSpec(name=_normalize_name(pin[0]), version=pin[1], ecosystem="PyPI"))
             continue
         m = _UNPINNED_RE.match(line)
         if m:
             name = _normalize_name(m.group(1))
             results.append(PackageSpec(name=name, version=None, ecosystem="PyPI"))
-    if top and private:
+    if top:
+        # A line pip joins is read joined as well as alone, which may name one package twice.
+        results = list({(r.name, r.version): r for r in results}.values())
+    privacy[read_as] = all(text_private)
+    if top and privacy[read_as]:
         return [dataclasses.replace(r, from_public_registry=False) for r in results]
     return results
 
@@ -1610,7 +1656,7 @@ def _req_file_has_ssh(path: Path, visited: set[Path]) -> bool:
     from packagealert.parsers.lockfiles import _req_include
     base = path.parent
     for line in lines:
-        line = line.split("#")[0].strip()
+        line = _PIP_COMMENT_RE.sub("", line).strip()
         if not line:
             continue
         if _is_ssh_vcs_url(line):
@@ -2461,10 +2507,22 @@ class PythonLanguage:
             if result is None:
                 continue
             specs: list[PackageSpec] = []
+            # A name the command also installs from a URL (`requests "requests @ git+…"`) is
+            # never judged at the registry's latest version (installed_elsewhere).
+            # uv (pipx's uv backend too) builds a URL to learn its name, ignoring `#egg=`.
+            egg = parser not in (parse_uv_args, parse_pipx_args)
+            direct = {_normalize_name(n) for raw in result.packages or []
+                      if (n := direct_reference_name(raw, egg=egg))}
+            # A local directory, archive or URL that does not say which project it is may be
+            # any of them, so no requirement of the command is judged at the latest version.
+            installs_newest = result.installs_newest and not any(
+                unnamed_source(raw, egg=egg) for raw in result.packages or [])
             for raw in result.packages or []:
                 name, version = self.parse_package_spec(raw)
                 if name:
-                    specs.append(PackageSpec(name=_normalize_name(name), version=version, ecosystem="PyPI"))
+                    specs.append(PackageSpec(name=_normalize_name(name), version=version, ecosystem="PyPI",
+                                             bare=installs_newest and version is None
+                                             and is_bare_requirement(raw)))
             _LOCKFILE_HINTS = {
                 "pipenv": "Pipfile.lock",
                 "uv-project": "uv.lock",
@@ -2510,6 +2568,8 @@ class PythonLanguage:
                 # removal or a read-only/execution subcommand, even though
                 # those share the same manager and the same empty `packages`.
                 is_lockfile_install=result.is_lockfile_install,
+                installs_newest=installs_newest,
+                installed_elsewhere=sorted(direct),
                 should_gate=result.should_gate,
                 is_system_python_target=result.is_system_python_target,
                 working_dir=result.working_dir,

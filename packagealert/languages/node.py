@@ -1273,18 +1273,92 @@ def _yarn_block_non_registry(block: str) -> bool:
 
 
 def _npm_alias_target(raw: str) -> str:
-    """The package an ``x@npm:y@1`` argument installs (``y@1``); any other argument unchanged."""
+    """The package an ``x@npm:y@1`` argument installs (``y@1``); any other argument unchanged.
+
+    As npm-package-arg, an argument read whole as a URL, git repository or path
+    (``https://host/fork@npm:other``) is no alias."""
     at = raw.find("@", 1)
-    return raw[at + len("@npm:"):] if at > 0 and raw[at + 1:].startswith("npm:") else raw
+    if at <= 0 or not raw[at + 1:].lower().startswith("npm:") or _npm_whole_source(raw):
+        return raw
+    return raw[at + len("@npm:"):]
+
+
+# npm-package-arg's archive suffixes (its isFileType), matched case-insensitively.
+_NPM_ARCHIVE_SUFFIXES = (".tgz", ".tar.gz", ".tar", ".tar.zst", ".tzst")
 
 
 def _npm_explicit_spec_non_registry(raw: str) -> bool:
     """Whether a package argument (``name@spec``, a bare spec or a path) names a non-registry source."""
-    if raw.startswith((".", "/", "~")) or raw.endswith((".tgz", ".tar.gz", ".tar")):
+    if raw.startswith((".", "/", "~")) or _npm_whole_source(raw):
         return True
     at = raw.find("@", 1)                # past a scope's leading @
-    spec = raw[at + 1:] if at > 0 else ""
-    return npm_spec_non_registry(spec) or (at <= 0 and npm_spec_non_registry(raw))
+    if at > 0:
+        return _npa_spec_non_registry(raw[at + 1:])
+    return npm_spec_non_registry(raw)
+
+
+# A spec npm-package-arg reads as a file or directory before anything else (its isPosixFile).
+_NPA_FILE_SPEC_RE = re.compile(r"(?:[.]|~/|/|[a-zA-Z]:)")
+
+
+def _npa_spec_non_registry(spec: str) -> bool:
+    """Whether npm-package-arg's resolve() reads the spec of a ``name@spec`` argument as
+    something other than the registry: a file or directory, a git host, a URL, or a path
+    or archive (``lodash@x.tgz``); an ``npm:`` alias, a version, range or tag is the
+    registry."""
+    if spec.lower().startswith("file:") or _NPA_FILE_SPEC_RE.match(spec):
+        return True
+    if spec.lower().startswith("npm:"):
+        return False
+    return bool(_NPM_URL_RE.match(spec) or "/" in spec or "\\" in spec
+                or spec.lower().endswith(_NPM_ARCHIVE_SUFFIXES))
+
+
+# An npm package name, scoped or not, as it can open a ``name@spec`` argument.
+_NPM_ARG_NAME_RE = re.compile(r"(?:@[^/@:\s]+/)?[^/@:\s]+")
+# A git repository in scp form (``git@github.com:org/fork.git``), which npm-package-arg
+# reads as ``git+ssh://`` before any ``name@spec`` (its isGit).
+_NPM_SCP_GIT_RE = re.compile(r"[^@]+@[^:.]+\.[^:]+:.+", re.IGNORECASE)
+# A URL, which npm-package-arg also reads whole before any ``name@spec`` (its isURL: any
+# scheme, ``git:``, ``git+ssh:`` and yarn's ``link:`` included).
+_NPM_URL_RE = re.compile(r"(?:git[+])?[a-z]+:", re.IGNORECASE)
+
+
+def _npm_whole_source(raw: str) -> bool:
+    """Whether npm-package-arg reads a package argument whole, before any ``name@spec``:
+    a URL, a git repository in scp form, or a path (a part before ``@`` with a slash or
+    an archive suffix: ``vendor/fork@old``, ``fork.tgz@1``)."""
+    if _NPM_SCP_GIT_RE.fullmatch(raw) or _NPM_URL_RE.match(raw):
+        return True
+    at = raw.find("@", 1)
+    name_part = raw[:at] if at > 0 else raw
+    return not name_part.startswith("@") and (
+        "/" in name_part or "\\" in name_part or name_part.lower().endswith(_NPM_ARCHIVE_SUFFIXES))
+
+
+def _npm_latest_name(raw: str) -> str | None:
+    """The package a package argument installs at its ``latest`` dist-tag, as npm-package-arg
+    reads it, else None: a registry name alone, with an empty spec or the range ``*``
+    (``lodash``, ``lodash@*``), or with the tag ``latest``. A tag keeps its case, and the
+    registry's tags are case-sensitive, so ``lodash@LATEST`` is another tag."""
+    if _npm_whole_source(raw):
+        return None
+    at = raw.find("@", 1)
+    if at < 0:
+        return raw or None
+    return raw[:at] if raw[at + 1:].strip() in ("", "*", "latest") else None
+
+
+def _npm_unnamed_source(raw: str) -> bool:
+    """Whether a package argument installs from a path, tarball, URL or git repository
+    without naming the package (``./fork``, ``fork.tgz``, ``user/repo``), so it may be any."""
+    if _npm_whole_source(raw):
+        return True
+    at = raw.find("@", 1)
+    name_part = raw[:at] if at > 0 else raw
+    if at > 0 and _NPM_ARG_NAME_RE.fullmatch(name_part):
+        return False
+    return _npm_explicit_spec_non_registry(raw)
 
 
 def npm_spec_non_registry(spec: object) -> bool:
@@ -1504,14 +1578,28 @@ class NodeLanguage:
         if result is None:
             return None
         specs: list[PackageSpec] = []
-        for raw in result.packages or []:
+        # An alias installs another package under its name (`lodash lodash@npm:lodash-es`
+        # installs no lodash), so that name is never judged at the registry's latest version.
+        aliases = {raw[:raw.find("@", 1)].lower() for raw in result.packages or []
+                   if _npm_alias_target(raw) != raw}
+        # A path, tarball, URL or repository that does not name its package may be any of them,
+        # so no package of the command is judged at the latest version.
+        installs_newest = result.installs_newest and not any(
+            _npm_unnamed_source(_npm_alias_target(raw)) for raw in result.packages or [])
+        for arg in result.packages or []:
             # An alias (x@npm:y@1) installs the package it names; git, URL, file and
             # local-path specs are not the registry package of that name.
-            raw = _npm_alias_target(raw)
+            raw = _npm_alias_target(arg)
             name, version = self.parse_package_spec(raw)
+            alias = arg[:arg.find("@", 1)].lower() if raw != arg else None
             if name:
+                # A bare name, or the latest dist-tag, in a command that installs the newest
+                # version (result.installs_newest), installs the registry's latest version.
+                bare = (installs_newest and version is None and name.lower() not in aliases
+                        and (_npm_latest_name(raw.strip()) or "").lower() == name.lower())
                 specs.append(PackageSpec(name=name.lower(), version=version, ecosystem="npm",
-                                         from_public_registry=not _npm_explicit_spec_non_registry(raw)))
+                                         from_public_registry=not _npm_explicit_spec_non_registry(raw),
+                                         bare=bare, installed_as=alias if alias != name.lower() else None))
 
         _LOCKFILE_HINTS: dict[str, str] = {
             "npm": "package-lock.json",
@@ -1532,6 +1620,7 @@ class NodeLanguage:
             # even though a removal shares the same manager and empty
             # `packages`.
             is_lockfile_install=result.is_lockfile_install,
+            installs_newest=installs_newest,
             should_gate=result.should_gate,
             # `npm --prefix`, `yarn --cwd`, `pnpm -C`: the directory whose
             # package.json and lock file the command actually uses.
