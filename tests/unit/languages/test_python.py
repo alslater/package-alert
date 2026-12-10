@@ -197,6 +197,236 @@ def test_parse_requirements_txt(lang: PythonLanguage, tmp_path: Path) -> None:
     assert versions["flask"] is None   # >=, not ==
 
 
+@pytest.mark.parametrize(("line", "version"), [
+    ("requests[socks]==2.29.0", "2.29.0"),
+    ("requests == 2.29.0", "2.29.0"),
+    ("requests===2.29.0", "2.29.0"),
+    ("requests==2.29.0 ; python_version >= '3'", "2.29.0"),
+    ("requests==2.29.0 --hash=sha256:0123", "2.29.0"),
+    ("requests==2.29.0,<3", "2.29.0"),
+    ("requests==2.29.0,==2.*", "2.29.0"),
+    ("requests==2.29.0,<2", None),
+    ("requests==2.29.0,==2.30.0", None),
+    ("requests==2.*", None),
+    ("requests>=2.29.0", None),
+])
+def test_an_exact_pin_is_read_however_it_is_written(lang: PythonLanguage, tmp_path: Path, line, version) -> None:
+    from packagealert.parsers.lockfiles import collect_requirements_packages
+
+    req = tmp_path / "requirements.txt"
+    req.write_text(line + "\n")
+    assert {p.name: p.version for p in lang.parse_lockfile(req)} == {"requests": version}
+    pinned, unpinned = collect_requirements_packages(req, set(), tmp_path)
+    assert [(p.name, p.version) for p in pinned] == ([("requests", version)] if version else [])
+    assert [p.name for p in unpinned] == ([] if version else ["requests"])
+
+
+@pytest.mark.parametrize(("options", "public"), [
+    ("--trusted-host example.org#x --index-url https://private.example/simple", False),
+    ("--index-url https://private.example/simple \\", False),
+    ("-e git+https://example.org/x.git#egg=x \\", True),
+])
+def test_an_option_line_is_read_to_its_comment(lang: PythonLanguage, tmp_path: Path, options, public) -> None:
+    # pip starts a comment only at a `#` after whitespace, and a trailing `\` joins lines.
+    from packagealert.parsers.lockfiles import collect_requirements_packages
+
+    req = tmp_path / "requirements.txt"
+    req.write_text(f"{options}\nrequests\n")
+    assert [p.from_public_registry for p in lang.parse_lockfile(req)] == [public]
+    _pinned, unpinned = collect_requirements_packages(req, set(), tmp_path)
+    assert [p.from_public_registry for p in unpinned] == [public]
+
+
+@pytest.mark.parametrize("line", [
+    'evilpkg==1.0; os_name != "/"',
+    'evilpkg==1.0 ; os_name != "http://x"',
+    'evilpkg==1.0 ; os_name != "x.tar.gz"',
+    "evilpkg==1.0 --config-settings=build-dir=/tmp/build",
+    "evilpkg==1.0 \\\n    --hash=sha256:abc",
+    'evilpkg==1.0;os_name!="#egg=foo&x"',
+    "evilpkg[socks]==1.0;",  # pip drops an empty marker
+    "evilpkg===1.0 ; ",
+])
+def test_an_index_requirement_is_read_whatever_its_marker_or_options_hold(tmp_path: Path, line: str) -> None:
+    """A marker's strings and per-requirement options are no path or URL: pip installs the
+    index package, so both readers list it at its pin."""
+    from packagealert.languages.python import _parse_requirements_txt
+    from packagealert.parsers.lockfiles import collect_requirements_packages
+
+    req = tmp_path / "reqs.txt"
+    req.write_text(line + "\n")
+    assert [(s.name, s.version) for s in _parse_requirements_txt(req, set(), tmp_path)] == [("evilpkg", "1.0")]
+    pinned, unpinned = collect_requirements_packages(req, set(), tmp_path)
+    assert [(p.name, p.version) for p in pinned] == [("evilpkg", "1.0")] and not unpinned
+
+
+def test_a_line_pip_joins_into_its_neighbour_is_listed_once(tmp_path: Path) -> None:
+    """A lone `\\` joins nothing onto the next line: pip reads `requests` once, and so do
+    both readers, which read the line joined as well as alone."""
+    from packagealert.languages.python import _parse_requirements_txt
+    from packagealert.parsers.lockfiles import collect_requirements_packages
+
+    req = tmp_path / "reqs.txt"
+    req.write_text("\\\nrequests==2.29.0\n")
+    assert [(s.name, s.version) for s in _parse_requirements_txt(req, set(), tmp_path)] == [("requests", "2.29.0")]
+    pinned, _unpinned = collect_requirements_packages(req, set(), tmp_path)
+    assert [(p.name, p.version) for p in pinned] == [("requests", "2.29.0")]
+
+
+@pytest.mark.parametrize("api", ["getpreferredencoding", "getencoding"])
+def test_plugin_reads_a_file_in_the_locales_encoding_too(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, api: str
+) -> None:
+    from packagealert.languages.python import _parse_requirements_txt
+
+    for name in ("getpreferredencoding", "getencoding"):  # UTF-8 mode changes only the first
+        encoding = "iso8859-15" if name == api else "utf-8"
+        monkeypatch.setattr(f"packagealert.parsers.lockfiles.locale.{name}", lambda *_, e=encoding: e)
+    (tmp_path / "reqs.txt").write_bytes(b"requests\n# x\x85evilpkg==1.0\n")  # \x85 a line break there
+    got = {(s.name, s.version) for s in _parse_requirements_txt(tmp_path / "reqs.txt", None, tmp_path)}
+    assert got == {("requests", None), ("evilpkg", "1.0")}
+
+
+@pytest.mark.parametrize("files", [
+    {"reqs.txt": "# coding: latin-1\n# note \u0145--index-url https://corp.example/simple\nevilpkg==1.0\n"},
+    {"reqs.txt": "# coding: latin-1\n# note \u0145-r corp.txt\nevilpkg==1.0\n",
+     "corp.txt": "--index-url https://corp.example/simple\n"},
+])
+def test_plugin_keeps_public_what_one_text_reads_from_pypi(tmp_path: Path, files: dict[str, str]) -> None:
+    from packagealert.languages.python import _parse_requirements_txt
+
+    for name, content in files.items():  # pip's latin-1 text holds the index; uv's UTF-8 one does not
+        (tmp_path / name).write_text(content, encoding="utf-8")
+    got = {s.name: s.from_public_registry for s in _parse_requirements_txt(tmp_path / "reqs.txt", None, tmp_path)}
+    assert got["evilpkg"] is True
+
+
+@pytest.mark.parametrize("private", ["sub/inner.txt", "inner.txt"])
+@pytest.mark.parametrize("top", [
+    "-r reqs.txt",  # reqs.txt -> sub/real.txt: `-r inner.txt` is read beside either name
+    "-r lnk/../inner.txt",  # lnk -> sub/deep: pip 24.0 opens sub/inner.txt, pip 26.3 ./inner.txt
+])
+def test_plugin_keeps_public_an_include_one_reading_of_which_is_private(
+    tmp_path: Path, top: str, private: str
+) -> None:
+    from packagealert.languages.python import _parse_requirements_txt
+
+    (tmp_path / "sub" / "deep").mkdir(parents=True)
+    (tmp_path / "sub" / "real.txt").write_text("-r inner.txt\nevilpkg==1.0\n")
+    (tmp_path / "reqs.txt").symlink_to("sub/real.txt")
+    (tmp_path / "lnk").symlink_to("sub/deep")
+    for name in ("sub/inner.txt", "inner.txt"):
+        (tmp_path / name).write_text("--index-url https://corp.example/simple\n" if name == private else "# public\n")
+    (tmp_path / "top.txt").write_text(f"{top}\nevilpkg==1.0\n")
+    got = {s.name: s.from_public_registry for s in _parse_requirements_txt(tmp_path / "top.txt", None, tmp_path)}
+    assert got["evilpkg"] is True
+
+
+def test_plugin_keeps_public_an_include_one_reading_of_which_is_outside_the_project(tmp_path: Path) -> None:
+    from packagealert.languages.python import _parse_requirements_txt
+
+    proj = tmp_path / "proj"  # lnk -> ../out/deep: pip 24.0 opens out/inner.txt, pip 26.3 proj/inner.txt
+    (tmp_path / "out" / "deep").mkdir(parents=True)
+    (tmp_path / "out" / "inner.txt").write_text("# public\n")
+    proj.mkdir()
+    (proj / "lnk").symlink_to("../out/deep")
+    (proj / "inner.txt").write_text("--index-url https://corp.example/simple\n")
+    (proj / "top.txt").write_text("-r lnk/../inner.txt\nevilpkg==1.0\n")
+    got = {s.name: s.from_public_registry for s in _parse_requirements_txt(proj / "top.txt", None, proj)}
+    assert got["evilpkg"] is True
+
+
+def test_plugin_keeps_private_an_index_every_text_names(tmp_path: Path) -> None:
+    from packagealert.languages.python import _parse_requirements_txt
+
+    # pip reads latin-1, where \x85 breaks the comment onto a second requirement; uv reads
+    # UTF-8. The two texts differ, and both name the index.
+    (tmp_path / "reqs.txt").write_text(
+        "# coding: latin-1\n# note \u0145otherpkg==1.0\n--index-url https://corp.example/simple\nevilpkg==1.0\n",
+        encoding="utf-8",
+    )
+    got = {s.name: s.from_public_registry for s in _parse_requirements_txt(tmp_path / "reqs.txt", None, tmp_path)}
+    assert got == {"otherpkg": False, "evilpkg": False}
+
+
+def test_plugin_keeps_public_an_index_only_a_later_text_names(tmp_path: Path) -> None:
+    from packagealert.languages.python import _parse_requirements_txt
+
+    # pip's cp037 text names neither the index nor evilpkg; uv's UTF-8 text names both.
+    (tmp_path / "reqs.txt").write_bytes(b"# coding: cp037\n--index-url https://corp.example/simple\nevilpkg==1.0\n")
+    got = {s.name: s.from_public_registry for s in _parse_requirements_txt(tmp_path / "reqs.txt", None, tmp_path)}
+    assert got["evilpkg"] is True
+
+
+def test_plugin_reads_a_file_as_uv_decodes_it_too(tmp_path: Path) -> None:
+    from packagealert.languages.python import _parse_requirements_txt
+
+    (tmp_path / "reqs.txt").write_bytes(b"# coding: cp037\nevilpkg==1.0\n")  # uv reads UTF-8
+    got = {(s.name, s.version) for s in _parse_requirements_txt(tmp_path / "reqs.txt", None, tmp_path)}
+    assert ("evilpkg", "1.0") in got
+
+
+@pytest.mark.parametrize(("top", "expected"), [
+    # link.txt -> sub/real.txt, whose `-r sibling.txt` pip reads beside link.txt
+    ("-r link.txt\n", {"topsib", "sibpkg"}),
+    # ld -> deep/other: pip 24.0 opens deep/y.txt, pip 26.3 normalises to ./y.txt
+    ("-r ld/../y.txt\n", {"ypkg", "deepy"}),
+    # The same include in a linked file: pip reads it beside link2.txt, not sub/
+    ("-r link2.txt\n", {"ypkg", "deepy"}),
+])
+def test_plugin_reads_an_include_where_pip_reads_it(tmp_path: Path, top: str, expected: set[str]) -> None:
+    from packagealert.languages.python import _parse_requirements_txt
+
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "real.txt").write_text("-r sibling.txt\n")
+    (tmp_path / "sub" / "sibling.txt").write_text("sibpkg\n")
+    (tmp_path / "sibling.txt").write_text("topsib\n")
+    (tmp_path / "link.txt").symlink_to("sub/real.txt")
+    (tmp_path / "deep" / "other").mkdir(parents=True)
+    (tmp_path / "deep" / "y.txt").write_text("deepy\n")
+    (tmp_path / "y.txt").write_text("ypkg\n")
+    (tmp_path / "ld").symlink_to("deep/other")
+    (tmp_path / "sub" / "real2.txt").write_text("-r ld/../y.txt\n")
+    (tmp_path / "link2.txt").symlink_to("sub/real2.txt")
+    (tmp_path / "reqs.txt").write_text(top)
+    assert {s.name for s in _parse_requirements_txt(tmp_path / "reqs.txt", None, tmp_path)} == expected
+
+
+@pytest.mark.parametrize(("line", "name", "version"), [
+    ("http", "http", None),
+    ("https==1.0", "https", "1.0"),
+    ("file[x]", "file", None),
+    ("FTP ; python_version >= '3'", "ftp", None),
+])
+def test_a_name_spelled_like_a_url_scheme_is_an_index_package(tmp_path: Path, line: str, name: str,
+                                                              version: str | None) -> None:
+    """pip reads a URL only where a scheme is followed by its colon, so `http` is the index
+    package http, and both readers list it."""
+    from packagealert.languages.python import _parse_requirements_txt
+    from packagealert.parsers.lockfiles import collect_requirements_packages
+
+    req = tmp_path / "reqs.txt"
+    req.write_text(line + "\n")
+    assert [(s.name, s.version) for s in _parse_requirements_txt(req, set(), tmp_path)] == [(name, version)]
+    pinned, unpinned = collect_requirements_packages(req, set(), tmp_path)
+    assert [(p.name.lower(), p.version) for p in [*pinned, *unpinned]] == [(name, version)]
+
+
+@pytest.mark.parametrize(("first", "listed"), [
+    ("evil-1.0-py3-none-any.whl", "evil-1-0-py3-none-any-whl"),
+    ("evil.tar.gz", "evil-tar-gz"),
+    ("./w/evil-1.0-py3-none-any.whl", None),
+])
+def test_scan_reads_a_file_name_continued_onto_a_version_as_pip_joins_it(tmp_path: Path, first: str, listed: str | None) -> None:
+    """pip joins `evil.tar.gz\\` and `==1.0` into the index project evil.tar.gz, so a project
+    scan lists it; a file named by its path never names a project."""
+    from packagealert.languages.python import _parse_requirements_txt
+
+    req = tmp_path / "reqs.txt"
+    req.write_text(f"{first}\\\n==1.0\n")
+    assert [s.name for s in _parse_requirements_txt(req, set(), tmp_path)] == ([listed] if listed else [])
+
+
 def test_parse_requirements_txt_rejects_absolute_include(lang: PythonLanguage, tmp_path: Path) -> None:
     secret = tmp_path / "secret.txt"
     secret.write_text("evil==1.0.0\n")

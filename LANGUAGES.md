@@ -48,6 +48,7 @@ class PackageSpec:
     name: str
     version: str | None   # None = unpinned or unknown
     ecosystem: str        # OSV ecosystem string: "PyPI", "npm", "Packagist"
+    # (optional flags: is_dev, from_public_registry, source_unknown, bare — see base.py)
 
 @dataclass
 class PackageMetadata:
@@ -375,12 +376,15 @@ class LanguageBase(Protocol):
         """Registry API URL that resolves the latest published version of a package.
 
         Used for unpinned installs (e.g. `pip install requests`) to determine the
-        version that will be installed before running the cooldown check. Return None
-        to skip version resolution for unpinned installs in this ecosystem.
+        version that will be installed, by the cooldown check and by the OSV pre-flight
+        (which judges a bare package's ordinary advisories at it). Return None to skip
+        version resolution for unpinned installs in this ecosystem.
         Default implementation returns None."""
 
     def latest_version_parse(self, data: object, name: str) -> str | None:
-        """Extract the latest version string from the response of latest_version_url().
+        """Extract the latest version string from the response of latest_version_url():
+        the one the package manager installs for a bare name by default (a stable
+        release, where the manager skips pre-releases, as Composer does).
 
         *data* is typed ``object``, not ``dict``, for the same reason as
         publication_date_parse: a JSON document's root is not always an
@@ -706,6 +710,49 @@ real bypass in a built-in parser:
    `from_public_registry` True: it is still looked up by name, but risk-scored
    on its source alone, since the public package's popularity and age may not
    be that copy's.
+7. **Say whether the command installs the newest version, and mark a named
+   package whose spec has no version constraint.** Set
+   `ProcessInstall.installs_newest=True` for a command that installs an
+   unconstrained name at the newest version its registry publishes: a fresh
+   install or add (`pip install`, `npm install -g`, `composer require`), not an
+   update within an existing constraint (`npm update`, `pipx upgrade`, a
+   project `npm install` that follows package.json and the lock file), nor a
+   command with an option that can pick another version (a constraints file, a
+   release cut-off, another index, an offline cache, a binary preference,
+   pre-releases, a lowest resolution: `-c`, `--exclude-newer`, `--before`,
+   `--min-release-age`, `--index-url`, `--offline`, `--prefer-binary`, `--pre`,
+   `--prefer-lowest`). Where a tool has many such
+   options, list the ones known to leave the choice alone and treat every other
+   option as one that may not, as the pip, uv and pipx parsers do. In such a
+   command, set `PackageSpec.bare=True` on a package named with no constraint
+   (`pip install requests`, not `requests<2`). The OSV pre-flight queries an
+   unpinned package without a version, which returns every advisory it ever
+   had, so it judges a bare one's ordinary advisories at the registry's latest
+   version (`latest_version_url()`), and an unconstrained line of a
+   requirements file the same way when `installs_newest` is set. The runner
+   withholds that judgement from every package of the command, named or listed,
+   when a requirements file it reads has such an option line, or includes a
+   file pre-flight does not read. Any other unpinned package with advisories is
+   reported as "not checked against a version", never as vulnerable or clean; a
+   malicious advisory blocks it either way. A name the same command also
+   installs from elsewhere (a git URL, a wheel) must not be judged at the
+   latest version, since the installer may install that copy instead: mark
+   such a copy `from_public_registry=False` in `packages`, or, when it is not
+   among them (pip's `name @ url`), list its name in
+   `ProcessInstall.installed_elsewhere`, and the runner judges no requirement
+   of that name at the latest version, on the command line or in a
+   requirements file. Do not mark bare a name an alias installs another
+   package under (npm's `x@npm:y`). Set `installs_newest=False` when the command installs a
+   local directory, archive, URL or repository that does not say which project
+   it is (`-e ./fork`, `fork.tar.gz`, npm's `user/repo`), which may be any of
+   them. The runner also withholds the judgement for a name with another
+   requirement that is not bare (a pin or a range), and reports a pin of a name
+   the command also installs unpinned (however either spells it) as "not
+   checked against a version" too. Requirements compete by the name they are
+   installed under: for one installed under a name other than its package's
+   (npm's `legacy@npm:lodash@4.17.20`), set `PackageSpec.installed_as` to that
+   name, and it is judged beside the other requirements of that name, not of its
+   package. Leave both False when unsure.
 
 See the example plugin's `parse_process_install()` for the first five applied
 to cargo.

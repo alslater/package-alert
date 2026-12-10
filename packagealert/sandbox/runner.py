@@ -219,6 +219,22 @@ class _ScratchWrites:
     refused: list[Path] = field(default_factory=list)
 
 
+@dataclass
+class _OsvVerdicts:
+    """What an OSV gate found, by package (see SandboxRunner._osv_check())."""
+
+    malicious: list[tuple[str, str]] = field(default_factory=list)  # (name, advisory id)
+    vulnerable: list[tuple[str, str | None]] = field(default_factory=list)  # (name, version)
+    # Lookups that gave no complete answer: never reported clean.
+    unchecked: list[str] = field(default_factory=list)
+    # Queried without a version, with advisories against some versions, where the version
+    # to be installed is not known: neither called vulnerable nor clean.
+    unversioned: list[str] = field(default_factory=list)
+    # Queried without a version and judged at the latest version, which has no advisories
+    # although older ones do: (name, latest).
+    older_only: list[tuple[str, str]] = field(default_factory=list)
+
+
 # How many known-vulnerable packages an OSV gate lists before summarising the rest.
 _VULNERABLE_SHOWN = 10
 # The one directory under which run_captured(scratch=True) accepts a cwd: each
@@ -324,6 +340,9 @@ class SandboxRunner:
         # every trial buries it; pa run uses a fresh runner per command.
         self._shown_warnings: set[str] = set()
         self._captured_authorized: dict[frozenset[tuple[str, frozenset[str]]], bool] = {}
+        # Each unpinned package's latest version, looked up once per runner and shared by
+        # the cooldown gate and the OSV pre-flight: (ecosystem, name) -> version or None.
+        self._latest_versions: dict[tuple[str, str], str | None] = {}
         lang_registry.load()
         self._backend: SandboxBackend = build_backend(cfg.sandbox)
 
@@ -2203,6 +2222,138 @@ class SandboxRunner:
             return bool(Confirm.ask("Enter sandbox anyway?", default=False))
         return True
 
+    async def _latest_version(self, ecosystem: str, name: str) -> str | None:
+        """The latest version of *name* its registry publishes, or None when it cannot be found
+        (the plugin has no lookup, or the fetch failed). Looked up once per runner."""
+        from packagealert.sandbox.cooldown import fetch_latest_version
+
+        key = (ecosystem.lower(), name)
+        if key in self._latest_versions:
+            return self._latest_versions[key]
+        version: str | None = None
+        lang = lang_registry.for_ecosystem(key[0])
+        if lang is not None:
+            try:
+                url_fn = getattr(lang, "latest_version_url", None)
+                raw_url = url_fn(name) if callable(url_fn) else None
+                url = raw_url if isinstance(raw_url, str) else None
+            except Exception:
+                log.warning("latest_version_url raised for lang=%s pkg=%s — skipping",
+                            getattr(lang, "name", "?"), name, exc_info=True)
+                url = None
+            if url is not None:
+                version = await fetch_latest_version(url, lang, name)
+            if version:
+                try:
+                    shown = lang.serialise_package_spec(name, version)
+                except Exception:
+                    log.warning("serialise_package_spec raised for lang=%s pkg=%s",
+                                getattr(lang, "name", "?"), name, exc_info=True)
+                    shown = f"{name} {version}"
+                self._console.print(f"Resolving latest version: {shown}", style="dim", markup=False)
+        self._latest_versions[key] = version
+        return version
+
+    @staticmethod
+    async def _osv_results(
+        queries: list[tuple[str, str, str | None]], client: Any, cache: Any, *, read_cache: bool = True,
+    ) -> list[Any]:
+        """OSV's answer for each of *queries*, in order (None where none came back).
+
+        Cached answers are used when *read_cache*; fresh ones are cached, except a degraded
+        one (OsvResult.degraded), which would record an OSV outage as a clean verdict for the
+        whole osv_cache TTL."""
+        results: list[Any] = []
+        for i in range(0, len(queries), 50):
+            batch = queries[i : i + 50]
+            found: dict[tuple[str, str, str | None], Any] = {}
+            if read_cache:
+                for q in batch:
+                    r = await cache.get(*q)
+                    if r is not None:
+                        found[q] = r
+            # Each query once: a later answer to a repeated one (degraded, say) would replace
+            # the first, a malicious one included.
+            uncached = list(dict.fromkeys(q for q in batch if q not in found))
+            if uncached:
+                fresh = await client.batch_query(uncached)
+                for q, r in zip(uncached, fresh):
+                    if r and not r.degraded:
+                        await cache.set(*q, r)
+                    found[q] = r
+            results.extend(found.get(q) for q in batch)
+        return results
+
+    async def _osv_check(
+        self, queries: list[tuple[str, str, str | None]], client: Any, cache: Any, *,
+        read_cache: bool = True, bare: Collection[tuple[str, str]] = frozenset(),
+        requested: Collection[tuple[str, str]] = frozenset(),
+        copies: Sequence[tuple[tuple[str, str, str | None], tuple[str, str]]] = (),
+    ) -> _OsvVerdicts:
+        """Look up (ecosystem, name, version) *queries* in OSV and sort what it says.
+
+        Malicious first: a degraded result's advisory list is incomplete, but a MAL- advisory
+        that did parse is still an authoritative positive. Otherwise a degraded or missing
+        answer is unchecked, so no gate claims "no known advisories" for a package OSV could
+        not fully answer (see OsvResult.degraded).
+
+        A package queried without a version is judged as it is for malicious advisories: a
+        MAL- advisory concerns the package, and OSV returns every advisory of a package
+        queried without a version. Its other advisories may concern only older versions, so
+        they are judged at the version to be installed. For a requirement in *bare*
+        (by _bare_key() of the name it is installed under, with no version constraint) that
+        is the latest version,
+        itself looked up in OSV. The installer can still pick an older one (a constraints
+        file, a cooldown option, the target's Python), so the report names the version
+        judged. Otherwise the version is not known, and the package is reported as such,
+        never as vulnerable or clean, even when the command also pins it: which of several
+        requirements of one name is installed depends on the installer (pip skips one whose
+        marker is false, composer takes the last, pipx the first, an override wins). For the
+        same reason a pin of a name in *requested* (a name the command also requires without a
+        version) is not known either. Each of *queries* is installed under its own name; each
+        of *copies*, a (query, _bare_key()) pair, under the name of that key (an npm alias), so
+        only requirements installed under the same name compete. Installed copies and lock
+        entries do not compete, so a version queried for one of them is the version installed."""
+        verdicts = _OsvVerdicts()
+        at_latest: list[tuple[str, str, str | None]] = []
+        items = [(q, _bare_key(q[0], q[1])) for q in queries] + list(copies)
+        results = await self._osv_results([q for q, _key in items], client, cache, read_cache=read_cache)
+        for ((ecosystem, name, version), key), r in zip(items, results):
+            if not self._sort_osv_result(verdicts, name, r):
+                continue
+            if version is not None and key in requested:
+                verdicts.unversioned.append(name)
+            elif version is not None:
+                verdicts.vulnerable.append((name, version))
+            elif key in bare and (latest := await self._latest_version(ecosystem, name)):
+                at_latest.append((ecosystem, name, latest))
+            else:
+                verdicts.unversioned.append(name)
+        if at_latest:
+            results = await self._osv_results(at_latest, client, cache, read_cache=read_cache)
+            for (_ecosystem, name, latest), r in zip(at_latest, results):
+                assert latest is not None
+                if self._sort_osv_result(verdicts, name, r):
+                    verdicts.vulnerable.append((name, latest))
+                elif r is not None and not r.degraded and not r.has_malicious:
+                    verdicts.older_only.append((name, latest))
+        return verdicts
+
+    @staticmethod
+    def _sort_osv_result(verdicts: _OsvVerdicts, name: str, r: Any) -> bool:
+        """Record *r* as malicious or unchecked; True when it carries ordinary advisories
+        left for the caller to place."""
+        if r is None:
+            verdicts.unchecked.append(name)
+            return False
+        if r.has_malicious:
+            adv_id = next((a.id for a in r.advisories if a.is_malicious), "?")
+            verdicts.malicious.append((name, adv_id))
+            return False
+        if r.degraded:
+            verdicts.unchecked.append(name)
+        return bool(r.advisories)
+
     async def _cooldown_check(
         self,
         ctx: _Context,
@@ -2260,7 +2411,6 @@ class SandboxRunner:
 
         from packagealert.sandbox.cooldown import (
             decide_with_cleared,
-            fetch_latest_version,
             fetch_publication_date,
         )
 
@@ -2296,19 +2446,7 @@ class SandboxRunner:
             for raw_ecosystem, name, version in queries:
                 ecosystem = raw_ecosystem.lower()
                 if not version:
-                    lang_for_latest = lang_registry.for_ecosystem(ecosystem)
-                    if lang_for_latest is not None:
-                        try:
-                            latest_url_fn = getattr(lang_for_latest, "latest_version_url", None)
-                            raw_latest_url = latest_url_fn(name) if callable(latest_url_fn) else None
-                            latest_url = raw_latest_url if isinstance(raw_latest_url, str) else None
-                        except Exception:
-                            log.warning("latest_version_url raised for lang=%s pkg=%s — skipping", getattr(lang_for_latest, "name", "?"), name, exc_info=True)
-                            latest_url = None
-                        if latest_url is not None:
-                            version = await fetch_latest_version(latest_url, lang_for_latest, name)
-                            if version:
-                                self._console.print(f"[dim]Resolving latest version: {lang_for_latest.serialise_package_spec(name, version)}[/dim]")
+                    version = await self._latest_version(ecosystem, name)
                     if not version:
                         self._console.print(
                             f"[dim]Cooldown skipped for {name} (unpinned — version unknown until install)[/dim]"
@@ -2727,61 +2865,29 @@ class SandboxRunner:
         db = await open_db(enabled_plugins=set(self._cfg.plugins.enabled))
         client = OsvClient(self._cfg.osv)
         cache = OsvCache(db, self._cfg.osv)
-        malicious: list[tuple[str, str]] = []
-        unchecked: list[str] = []
-        vulnerable: list[tuple[str, str | None]] = []
 
         status = self._console.status(f"[dim]Pre-flight: {len(queries)} packages ({sources})...[/dim]")
         status.start()
         try:
-            for i in range(0, len(queries), 50):
-                batch = queries[i:i + 50]
-                cached_results, uncached = [], []
-                for q in batch:
-                    r = await cache.get(*q)
-                    if r is not None:
-                        cached_results.append(r)
-                    else:
-                        uncached.append(q)
-                fresh = []
-                if uncached:
-                    fresh = await client.batch_query(uncached)
-                    for q, r in zip(uncached, fresh):
-                        # Never cache a degraded (failed-lookup) result — see
-                        # OsvResult.degraded: it would record an OSV outage as a
-                        # clean verdict for the whole osv_cache TTL.
-                        if r and not r.degraded:
-                            ecosystem, package_name, version = q
-                            await cache.set(ecosystem, package_name, version, r)
-                for r in cached_results + fresh:
-                    # Malicious first: a degraded result's advisory list is
-                    # incomplete, but a MAL- advisory that did parse is still an
-                    # authoritative positive. Otherwise track it as unchecked, so
-                    # the summary below never claims "no known advisories" for a
-                    # package OSV could not fully answer. See OsvResult.degraded.
-                    if r and r.has_malicious:
-                        adv_id = next((a.id for a in r.advisories if a.is_malicious), "?")
-                        malicious.append((r.package_name, adv_id))
-                    elif r and r.degraded:
-                        unchecked.append(r.package_name)
-                    if r and r.advisories and not r.has_malicious:
-                        vulnerable.append((r.package_name, r.version))
+            verdicts = await self._osv_check(queries, client, cache)
         finally:
             status.stop()
             await client.aclose()
             await db.close()
 
-        if malicious:
-            self._console.print(f"[bold red]✗ Blocked — {len(malicious)} malicious package(s) in lock files:[/bold red]")
-            for name, adv_id in malicious:
+        if verdicts.malicious:
+            self._console.print(f"[bold red]✗ Blocked — {len(verdicts.malicious)} malicious package(s) in lock files:[/bold red]")
+            for name, adv_id in verdicts.malicious:
                 self._console.print(f"  [red]• {name}  ({adv_id})[/red]")
             return False
 
-        self._report_unblocked("Pre-flight", "Pre-flight: no known advisories", vulnerable, unchecked)
+        self._report_unblocked("Pre-flight", "Pre-flight: no known advisories", verdicts)
         return True
 
     def _resolve_query_packages(
-        self, ctx: _Context, *, allow_external_lockfiles: bool = False
+        self, ctx: _Context, *, allow_external_lockfiles: bool = False,
+        bare: set[tuple[str, str]] | None = None, requested: set[tuple[str, str]] | None = None,
+        copies: list[tuple[tuple[str, str, str | None], tuple[str, str]]] | None = None,
     ) -> tuple[list[tuple[str, str, str | None]], str | None, str]:
         """Build the (ecosystem, name, version) package set for *ctx*'s install.
 
@@ -2801,8 +2907,27 @@ class SandboxRunner:
         `scan_project` follows symlinks unconditionally. *source* is a
         human-readable description of where *queries* came from, for status
         messages; it is `""` when *queries* is empty or the run was blocked.
+
+        *bare*, when given, receives the _bare_key() of each unpinned package that every
+        requirement naming it leaves unconstrained, unless a requirements file's options can
+        hold the command back (see _osv_check()). *requested*, when given, receives the
+        _bare_key() of each package the command's requirements name without a version. Both
+        go by the name a package is installed under. *copies*, when given, receives in place
+        of *queries* the (query, _bare_key() of that name) of each package installed under a
+        name other than its own (an npm alias).
         """
         from packagealert.parsers.lockfiles import scan_project
+
+        unconstrained: set[tuple[str, str]] = set()
+        constrained: set[tuple[str, str]] = set()
+        unversioned: set[tuple[str, str]] = set()
+        # An option line of any requirements file the command reads (a constraints file, a
+        # binary preference) applies to every package the command installs.
+        holds: list[bool] = []
+
+        def note(ecosystem: str, name: str, is_bare: bool) -> None:
+            # A pinned requirement (never bare) constrains its name too (`requests requests==2.29.0`).
+            (unconstrained if is_bare else constrained).add(_bare_key(ecosystem, name))
 
         parsed = ctx.parsed
         if parsed is None:
@@ -2825,17 +2950,33 @@ class SandboxRunner:
             # Explicit packages on the command line — normalise specs first. One
             # fetched from elsewhere than the public registry (a private registry,
             # git, a local path) is not looked up there, as for lock-file entries.
-            for raw in parsed.packages:
-                if not _explicit_package_public(parsed, raw, ctx.project_dir):
-                    continue
+            bare_flags = parsed.packages_bare if len(parsed.packages_bare) == len(parsed.packages) else []
+            installed_as = (parsed.packages_installed_as
+                            if len(parsed.packages_installed_as) == len(parsed.packages) else [])
+            explicit = 0
+            for i, raw in enumerate(parsed.packages):
                 name, version = parse_package_spec(raw, parsed.ecosystem)
-                if name:
+                if not name or not _explicit_package_public(parsed, raw, ctx.project_dir):
+                    continue
+                explicit += 1
+                # An npm alias is installed under its own name, competing only with the
+                # requirements installed under that name.
+                under = (installed_as[i] if installed_as else None) or name
+                if under != name and copies is not None:
+                    copies.append(((parsed.ecosystem, name, version), _bare_key(parsed.ecosystem, under)))
+                else:
                     queries.append((parsed.ecosystem, name, version))
-            source_parts.append(f"{len(queries)} explicit package(s)")
+                note(parsed.ecosystem, under, bool(bare_flags) and bare_flags[i])
+                if version is None:
+                    unversioned.add(_bare_key(parsed.ecosystem, under))
+            source_parts.append(f"{explicit} explicit package(s)")
 
         if parsed.req_files:
             # -r / --requirement files — parse each one recursively (follows includes)
-            from packagealert.parsers.lockfiles import collect_requirements_packages
+            from packagealert.parsers.lockfiles import (
+                ReadName,
+                collect_requirements_packages,
+            )
             file_sources: list[str] = []
             before = len(queries)
             # Each alternative reading (pipx runpip's working directory depends on its
@@ -2843,7 +2984,7 @@ class SandboxRunner:
             # chain, under its own index options, cannot mark a file the other reading
             # installs from as already seen.
             for reading in parsed.req_file_readings or [parsed.req_files]:
-                visited: set[Path] = set()
+                visited: set[ReadName] = set()
                 # Relative to where the command effectively runs, which uv's
                 # `--directory` can move away from cwd — resolving against cwd
                 # scanned a different file from the one actually installed.
@@ -2852,16 +2993,30 @@ class SandboxRunner:
                     # missing directory before `..` (missing/../reqs.txt) where the kernel
                     # fails; whenever the kernel opens the file, the resolved path is it.
                     req_path = Path(os.path.realpath(ctx.work_dir / rf))
-                    if req_path.exists():
-                        pinned, unpinned = collect_requirements_packages(
+                    if not req_path.exists():
+                        holds.append(True)  # a URL or a missing file: its options are not known
+                    else:
+                        direct: list[str] = []
+                        file_pinned, unpinned = collect_requirements_packages(
                             req_path, visited, ctx.work_dir,
-                            is_system_python_target=parsed.is_system_python_target,
+                            is_system_python_target=parsed.is_system_python_target, holds=holds,
+                            direct=direct, as_given=ctx.work_dir / rf,
+                            # uv (pipx's uv backend too) names a URL only by `name @ url`.
+                            egg_names=parsed.manager not in ("uv", "uv-project", "pipx"),
                         )
                         # A private index, VCS or local path is not the public package of
                         # that name: it is not looked up publicly (it would leak the
                         # name, and judge it by an unrelated package).
-                        queries.extend((p.ecosystem, p.name, p.version) for p in pinned if p.from_public_registry)
+                        queries.extend(
+                            (p.ecosystem, p.name, p.version) for p in file_pinned if p.from_public_registry)
                         queries.extend((p.ecosystem, p.name, None) for p in unpinned if p.from_public_registry)
+                        for p in file_pinned:
+                            note(p.ecosystem, p.name, False)
+                        for p in unpinned:
+                            note(p.ecosystem, p.name, parsed.installs_newest and p.bare)
+                            unversioned.add(_bare_key(p.ecosystem, p.name))
+                        for name in direct:
+                            note("pypi", name, False)
                         if rf not in file_sources:
                             file_sources.append(rf)
             # A file both readings name (an absolute -r) is queried once.
@@ -2920,9 +3075,17 @@ class SandboxRunner:
                    if p.ecosystem == parsed.ecosystem and p.from_public_registry]
             )
             queries.extend(locked)
+            for ecosystem, name, _version in locked:
+                note(ecosystem, name, False)
             lock_sources = ", ".join(scan.sources) if scan.sources else "no lock file found"
             source_parts.append(f"{len(locked)} packages ({lock_sources})")
 
+        if requested is not None:
+            requested |= unversioned
+        if bare is not None and not holds:
+            # A name the command also installs from elsewhere may be that copy, wherever the
+            # bare requirement of it is.
+            bare |= unconstrained - constrained - set(parsed.installed_elsewhere)
         return queries, None, "; ".join(source_parts)
 
     async def _preflight(self, ctx: _Context, *, allow_external_lockfiles: bool = False) -> bool:
@@ -2948,8 +3111,12 @@ class SandboxRunner:
             self._console.print("[dim]Pre-flight: no-op/report-only command, skipping OSV check[/dim]")
             return True
 
+        bare: set[tuple[str, str]] = set()
+        requested: set[tuple[str, str]] = set()
+        copies: list[tuple[tuple[str, str, str | None], tuple[str, str]]] = []
         queries, blocked_reason, source = self._resolve_query_packages(
-            ctx, allow_external_lockfiles=allow_external_lockfiles
+            ctx, allow_external_lockfiles=allow_external_lockfiles, bare=bare, requested=requested,
+            copies=copies,
         )
         if blocked_reason is not None:
             self._console.print(
@@ -2958,76 +3125,49 @@ class SandboxRunner:
             )
             return False
 
-        if not queries:
+        if not queries and not copies:
             self._console.print("[dim]Pre-flight: nothing to check[/dim]")
             return True
 
         db = await open_db(enabled_plugins=set(self._cfg.plugins.enabled))
         client = OsvClient(self._cfg.osv)
         cache = OsvCache(db, self._cfg.osv)
-        malicious: list[tuple[str, str]] = []
-        unchecked: list[str] = []
-        vulnerable: list[tuple[str, str | None]] = []
 
         status = self._console.status(f"[dim]Pre-flight: {source}...[/dim]")
         status.start()
         try:
-            for i in range(0, len(queries), 50):
-                batch = queries[i : i + 50]
-                cached_results, uncached = [], []
-                for q in batch:
-                    r = await cache.get(*q)
-                    if r is not None:
-                        cached_results.append(r)
-                    else:
-                        uncached.append(q)
-                fresh = []
-                if uncached:
-                    fresh = await client.batch_query(uncached)
-                    for q, r in zip(uncached, fresh):
-                        # Never cache a degraded (failed-lookup) result — see
-                        # OsvResult.degraded: it would record an OSV outage as a
-                        # clean verdict for the whole osv_cache TTL.
-                        if r and not r.degraded:
-                            ecosystem, package_name, version = q
-                            await cache.set(ecosystem, package_name, version, r)
-                for r in cached_results + fresh:
-                    # Malicious first: a degraded result's advisory list is
-                    # incomplete, but a MAL- advisory that did parse is still an
-                    # authoritative positive. Otherwise track it as unchecked, so
-                    # the summary below never claims "no known advisories" for a
-                    # package OSV could not fully answer. See OsvResult.degraded.
-                    if r and r.has_malicious:
-                        adv_id = next((a.id for a in r.advisories if a.is_malicious), "?")
-                        malicious.append((r.package_name, adv_id))
-                    elif r and r.degraded:
-                        unchecked.append(r.package_name)
-                    if r and r.advisories and not r.has_malicious:
-                        vulnerable.append((r.package_name, r.version))
+            verdicts = await self._osv_check(queries, client, cache, bare=bare, requested=requested,
+                                             copies=copies)
         finally:
             status.stop()
             await client.aclose()
             await db.close()
 
-        if malicious:
-            self._console.print(f"[bold red]✗ Blocked — {len(malicious)} malicious package(s):[/bold red]")
-            for name, adv_id in malicious:
+        if verdicts.malicious:
+            self._console.print(f"[bold red]✗ Blocked — {len(verdicts.malicious)} malicious package(s):[/bold red]")
+            for name, adv_id in verdicts.malicious:
                 self._console.print(f"  [red]• {name}  ({adv_id})[/red]")
             return False
 
-        self._report_unblocked("Pre-flight", "Pre-flight: no known advisories", vulnerable, unchecked)
+        self._report_unblocked("Pre-flight", "Pre-flight: no known advisories", verdicts)
         return True
 
-    def _report_unblocked(
-        self, label: str, clean: str, vulnerable: list[tuple[str, str | None]], unchecked: list[str],
-    ) -> None:
+    def _report_unblocked(self, label: str, clean: str, verdicts: _OsvVerdicts) -> None:
         """Print what an OSV gate found that does not block the install.
 
         The gates block only malicious packages, so the green line claims only what was
-        established: *clean* when every package was checked and none has an advisory, "no
-        malicious packages" when some have ordinary advisories, and nothing when a lookup
-        failed (fail open, but never report an unobtained answer as clean).
+        established: *clean* when every package was checked at its version and none has an
+        advisory, "no malicious packages" when some have ordinary advisories, were not
+        checked against a version, or were judged only at their latest version (the
+        installer may still pick an older one), and nothing when a lookup failed (fail open,
+        but never report an unobtained answer as clean).
         """
+        vulnerable, unchecked, unversioned = verdicts.vulnerable, verdicts.unchecked, verdicts.unversioned
+        for name, latest in sorted(set(verdicts.older_only)):
+            self._console.print(
+                f"  {name}: no known advisories for the latest version, {latest} (older versions have some)",
+                style="dim", markup=False,
+            )
         if vulnerable:
             found = sorted(set(vulnerable), key=lambda nv: (nv[0], nv[1] or ""))
             self._console.print(
@@ -3042,14 +3182,26 @@ class SandboxRunner:
                 self._console.print(f"  … and {len(found) - _VULNERABLE_SHOWN} more", style="yellow", markup=False)
             self._console.print("  Run pa scan-project for details, or pa fix to plan upgrades.", style="dim",
                                 markup=False)
-        if unchecked:
+        if unversioned:
+            names = sorted(set(unversioned))
             self._console.print(
-                f"[bold yellow]! {len(unchecked)} package(s) could not be checked "
+                f"! {len(names)} package(s) have advisories for some versions, but the version is not "
+                "known, so it was not checked:",
+                style="bold yellow", markup=False,
+            )
+            for name in names[:_VULNERABLE_SHOWN]:
+                self._console.print(f"  • {name}", style="yellow", markup=False)
+            if len(names) > _VULNERABLE_SHOWN:
+                self._console.print(f"  … and {len(names) - _VULNERABLE_SHOWN} more", style="yellow", markup=False)
+        if unchecked:
+            names = sorted(set(unchecked))
+            self._console.print(
+                f"[bold yellow]! {len(names)} package(s) could not be checked "
                 f"against OSV (lookup unavailable) — not a clean result:[/bold yellow]"
             )
-            for name in sorted(set(unchecked)):
+            for name in names:
                 self._console.print(f"  • {name}", style="yellow", markup=False)
-        elif vulnerable:
+        elif vulnerable or unversioned or verdicts.older_only:
             self._console.print(f"✓ {label}: no malicious packages", style="green", markup=False)
         else:
             self._console.print(f"✓ {clean}", style="green", markup=False)
@@ -3192,56 +3344,22 @@ class SandboxRunner:
         db = await open_db(enabled_plugins=set(self._cfg.plugins.enabled))
         client = OsvClient(self._cfg.osv)
         cache = OsvCache(db, self._cfg.osv)
-        malicious: list[tuple[str, str]] = []
-        unchecked: list[str] = []
-        vulnerable: list[tuple[str, str | None]] = []
 
         try:
-            for i in range(0, len(queries), 50):
-                batch = queries[i : i + 50]
-                cached_results, uncached = [], []
-                for q in batch:
-                    r = await cache.get(*q)
-                    if r is not None:
-                        cached_results.append(r)
-                    else:
-                        uncached.append(q)
-                fresh = []
-                if uncached:
-                    fresh = await client.batch_query(uncached)
-                    for q, r in zip(uncached, fresh):
-                        # Never cache a degraded (failed-lookup) result — see
-                        # OsvResult.degraded: it would record an OSV outage as a
-                        # clean verdict for the whole osv_cache TTL.
-                        if r and not r.degraded:
-                            ecosystem, package_name, version = q
-                            await cache.set(ecosystem, package_name, version, r)
-                for r in cached_results + fresh:
-                    # Malicious first: a degraded result's advisory list is
-                    # incomplete, but a MAL- advisory that did parse is still an
-                    # authoritative positive. Otherwise track it as unchecked, so
-                    # the summary below never claims "no known advisories" for a
-                    # package OSV could not fully answer. See OsvResult.degraded.
-                    if r and r.has_malicious:
-                        adv_id = next((a.id for a in r.advisories if a.is_malicious), "?")
-                        malicious.append((r.package_name, adv_id))
-                    elif r and r.degraded:
-                        unchecked.append(r.package_name)
-                    if r and r.advisories and not r.has_malicious:
-                        vulnerable.append((r.package_name, r.version))
+            verdicts = await self._osv_check(queries, client, cache)
         finally:
             await client.aclose()
             await db.close()
 
-        if malicious:
+        if verdicts.malicious:
             self._console.print(
                 "[bold red]✗ Malicious package(s) found in updated lock file(s):[/bold red]"
             )
-            for name, adv_id in malicious:
+            for name, adv_id in verdicts.malicious:
                 self._console.print(f"  [red]• {name}  ({adv_id})[/red]")
             return False
 
-        self._report_unblocked("Lock file scan", "Lock file scan: clean", vulnerable, unchecked)
+        self._report_unblocked("Lock file scan", "Lock file scan: clean", verdicts)
         return True
 
     async def _post_scan(
@@ -3264,46 +3382,24 @@ class SandboxRunner:
         db = await open_db(enabled_plugins=set(self._cfg.plugins.enabled))
         client = OsvClient(self._cfg.osv)
         cache = OsvCache(db, self._cfg.osv)
-        malicious: list[tuple[str, str]] = []
-        unchecked: list[str] = []
-        vulnerable: list[tuple[str, str | None]] = []
 
         # OSV queries are (ecosystem, name, version) only.
         osv_queries = list(dict.fromkeys((eco, name, ver) for eco, name, ver, root in packages
                                          if (eco, name, ver, root) not in non_public))
 
         try:
-            for i in range(0, len(osv_queries), 50):
-                batch = osv_queries[i : i + 50]
-                results = await client.batch_query(batch)
-                for q, r in zip(batch, results):
-                    # Never cache a degraded (failed-lookup) result — see
-                    # OsvResult.degraded: it would record an OSV outage as a
-                    # clean verdict for the whole osv_cache TTL.
-                    if r and not r.degraded:
-                        ecosystem, package_name, version = q
-                        await cache.set(ecosystem, package_name, version, r)
-                    # Malicious first: a partial (degraded) result can still carry
-                    # a MAL- advisory that did parse, and that is an authoritative
-                    # positive — checking degraded first failed open on it.
-                    if r and r.has_malicious:
-                        adv_id = next((a.id for a in r.advisories if a.is_malicious), "?")
-                        malicious.append((r.package_name, adv_id))
-                    elif r and r.degraded:
-                        unchecked.append(r.package_name)
-                    if r and r.advisories and not r.has_malicious:
-                        vulnerable.append((r.package_name, r.version))
+            verdicts = await self._osv_check(osv_queries, client, cache, read_cache=False)
         finally:
             await client.aclose()
             await db.close()
 
-        if malicious:
-            self._console.print(f"[bold red]✗ Post-install: {len(malicious)} malicious package(s) detected:[/bold red]")
-            for name, adv_id in malicious:
+        if verdicts.malicious:
+            self._console.print(f"[bold red]✗ Post-install: {len(verdicts.malicious)} malicious package(s) detected:[/bold red]")
+            for name, adv_id in verdicts.malicious:
                 self._console.print(f"  [red]• {name}  ({adv_id})[/red]")
             return False
 
-        self._report_unblocked("Post-install", "Post-install: no known advisories", vulnerable, unchecked)
+        self._report_unblocked("Post-install", "Post-install: no known advisories", verdicts)
         return await self._post_scan_risk(packages, non_public if scored_locally is None else scored_locally)
 
     async def _post_scan_risk(
@@ -4507,6 +4603,14 @@ def _parse_flags(flags_str: str) -> dict[str, frozenset[str]]:
     return {k: frozenset(v) for k, v in result.items()}
 
 
+def _bare_key(ecosystem: str, name: str) -> tuple[str, str]:
+    """The key under which a bare package is recorded: one per package, however a command
+    line or a requirements file spells its name (``Requests``, ``zope_interface``)."""
+    from packagealert.models.events import normalise_package_name_for
+
+    return ecosystem.lower(), normalise_package_name_for(ecosystem, name)
+
+
 def _serialise_package_spec(p: PackageSpec) -> str:
     """Serialise a PackageSpec back to the string format its language module expects.
 
@@ -4648,6 +4752,11 @@ def _try_parse(argv: list[str]) -> ParsedInstall | None:
         return None
     if pi is None:
         return None
+    # A package the plugin marks as not from the public registry (an npm git or
+    # local-path spec) is not looked up there, so it is not among the packages checked.
+    public = [p for p in pi.packages if getattr(p, "from_public_registry", True) is not False]
+    # Such a copy constrains its name: `npm install -g lodash lodash@github:lodash/lodash` installs it.
+    elsewhere = {_bare_key(p.ecosystem, p.name) for p in pi.packages if p not in public}
     # Derive a single ecosystem string from the first package, or from the
     # language's primary ecosystem.
     ecosystem = (
@@ -4655,12 +4764,17 @@ def _try_parse(argv: list[str]) -> ParsedInstall | None:
         if pi.packages
         else (lang.ecosystems[0].lower() if lang.ecosystems else "unknown")
     )
+    installed_elsewhere = getattr(pi, "installed_elsewhere", [])
+    if isinstance(installed_elsewhere, list):
+        elsewhere |= {_bare_key(ecosystem, n) for n in installed_elsewhere if isinstance(n, str)}
     return ParsedInstall(
         manager=pi.manager,
-        # A package the plugin marks as not from the public registry (an npm git or
-        # local-path spec) is not looked up there, so it is not among the packages checked.
-        packages=[_serialise_package_spec(p) for p in pi.packages
-                  if getattr(p, "from_public_registry", True) is not False],
+        packages=[_serialise_package_spec(p) for p in public],
+        packages_bare=[getattr(p, "bare", False) is True for p in public],
+        packages_installed_as=[a if isinstance(a := getattr(p, "installed_as", None), str) else None
+                               for p in public],
+        installed_elsewhere=sorted(elsewhere),
+        installs_newest=getattr(pi, "installs_newest", False) is True,
         ecosystem=ecosystem,
         venv_exe=pi.venv_exe,
         req_files=pi.req_files,

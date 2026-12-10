@@ -247,3 +247,45 @@ def test_a_retrieved_scan_with_yanked_versions_is_not_all_clear(capsys):
     _render_scan_detail(_record(yanked=_YANKED, yank_failures=0, yank_checked=True), "text", show_details=False)
     text = capsys.readouterr().out
     assert "pub 1.0.0" in text and "all clear" not in text
+
+
+@pytest.mark.parametrize("included", [False, True])
+async def test_scan_requirements_reads_a_file_as_uv_decodes_it(tmp_path, included):
+    """uv reads a requirements file as UTF-8 whatever it declares; pip reads cp037 here."""
+    from packagealert.cli.app import _run_scan_project
+
+    reqs = tmp_path / "reqs.txt"
+    (tmp_path / "inner.txt" if included else reqs).write_bytes(b"# coding: cp037\nevilpkg==1.0\n")
+    if included:
+        reqs.write_text("-r inner.txt\n")
+    query = AsyncMock(return_value=([], 0))
+    with patch("packagealert.cli.app._query_osv_findings", query), \
+            patch("packagealert.cli.app._risk_pass", AsyncMock(return_value=([], 0))), \
+            patch("packagealert.yanks.check_yanks", AsyncMock(return_value=([], 0))), \
+            patch("packagealert.cli.app._recommendation_ages", AsyncMock(return_value={})):
+        await _run_scan_project(load_config(None), tmp_path, scan_unpinned=False, installed=False,
+                                show_details=False, fmt="json", no_risk=True, requirements=reqs)
+    assert "evilpkg" in repr(query.await_args)
+
+
+def test_scan_requirements_reads_an_include_beside_the_file_as_named(tmp_path):
+    """pip reads an include beside the requirements file as named, not beside a link's target."""
+    from typer.testing import CliRunner
+
+    from packagealert.cli.app import app
+
+    (tmp_path / "pyproject.toml").touch()  # the project root, inside which includes are read
+    (tmp_path / "sub").mkdir()
+    (tmp_path / "sub" / "real.txt").write_text("-r inner.txt\n")
+    (tmp_path / "sub" / "inner.txt").write_text("requests==2.0\n")
+    (tmp_path / "inner.txt").write_text("evilpkg==1.0\n")
+    (tmp_path / "reqs.txt").symlink_to("sub/real.txt")
+    query = AsyncMock(return_value=([], 0))
+    with patch("packagealert.cli.app._query_osv_findings", query), \
+            patch("packagealert.cli.app._risk_pass", AsyncMock(return_value=([], 0))), \
+            patch("packagealert.yanks.check_yanks", AsyncMock(return_value=([], 0))), \
+            patch("packagealert.cli.app._recommendation_ages", AsyncMock(return_value={})):
+        result = CliRunner().invoke(app, ["scan-project", str(tmp_path), "--requirements", "reqs.txt",
+                                          "--no-risk", "--format", "json"])
+    assert result.exit_code == 0, result.output
+    assert "evilpkg" in repr(query.await_args)

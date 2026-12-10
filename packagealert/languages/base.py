@@ -65,6 +65,15 @@ class PackageSpec:
     # past its source): it is still looked up by name, but risk-scored on its source
     # alone, since the public package's popularity and age may not be this copy's.
     source_unknown: bool = False
+    # True when the spec names no version constraint at all (a bare name, with extras or a
+    # marker at most) and the command installs the newest version (ProcessInstall.
+    # installs_newest). The OSV pre-flight judges such a package's ordinary advisories at the
+    # registry's latest version; leave it False when unsure.
+    bare: bool = False
+    # The name this copy is installed under when it is not its own (an npm alias,
+    # ``legacy@npm:lodash@4.17.20``): such a copy does not compete with a requirement of its
+    # name, so its version is the version installed.
+    installed_as: str | None = None
 
 
 # Describes a package that has been observed (from a cache file or installed environment).
@@ -262,6 +271,19 @@ class ProcessInstall:
     # versions of the tool (pnpm 8-11 read `--prod false` as an option value,
     # pnpm 12 installs a package named false); both are then checked.
     is_lockfile_install: bool = False
+    # True when the command installs a package named without a version constraint at the
+    # newest version its registry publishes: a fresh install or add, not an update within an
+    # existing constraint, nor one with an option on its command line that can pick another
+    # version (a constraints file, a release cut-off, another index, a binary preference,
+    # pre-releases). The OSV pre-flight then judges such a package (PackageSpec.bare, and a
+    # bare line of its requirements files) at the latest version, unless one of the
+    # command's requirements files has such an option. Leave it False when unsure.
+    installs_newest: bool = False
+    # Names the command also installs from somewhere other than the registry without listing
+    # that copy in `packages` (pip's `name @ url`, a wheel, an editable VCS checkout): no
+    # requirement of such a name, named or listed in a requirements file, is judged at the
+    # latest version.
+    installed_elsewhere: list[str] = field(default_factory=list)
     # False for a command that is guaranteed to install/change nothing no
     # matter what packages/req_files/is_lockfile_install say — a report-only
     # or check-only invocation (`pipenv update --dry-run`/`--outdated`, `uv
@@ -813,14 +835,18 @@ class LanguageBase(Protocol):
 
     def latest_version_url(self, name: str) -> str | None:
         """Return a registry API URL that resolves the latest published version of
-        a package. The response is parsed by latest_version_parse().
+        a package. The response is parsed by latest_version_parse(). Used for an
+        unpinned install by the cooldown check and by the OSV pre-flight, which judges
+        a bare package's advisories at this version (PackageSpec.bare).
 
         Return None if this ecosystem does not support latest-version resolution.
         """
         return None
 
     def latest_version_parse(self, data: object, name: str) -> str | None:
-        """Extract the latest version string from a registry API response.
+        """Extract the latest version string from a registry API response: the one the
+        package manager installs for a bare name by default (a stable release, not a
+        pre-release, where the manager skips those).
 
         Called with the parsed JSON body from latest_version_url() — typed
         ``object``, not ``dict``, since a JSON document's root is not always

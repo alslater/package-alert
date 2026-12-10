@@ -576,8 +576,8 @@ def _installation_sources(pip_args: list[str], venv: Path) -> tuple[_Sources, bo
     """(the sources one pipx installation used, whether its configuration rather than its
     arguments made them private, the replacement index its arguments name).
 
-    pipx installs with pip or uv and records neither which, so each backend's reading is
-    resolved on its own (its view of the arguments, then its own configuration and
+    pipx installs with pip or uv and records which in its metadata (`backend`), which is not
+    read here, so each backend's reading is resolved on its own (its view of the arguments, then its own configuration and
     precedence) and the two combined: pip reads `--index` as a prefix of --index-url, uv as
     an extra index beside its --default-index."""
     pip_args_read = _read_install_args(pip_args, uv=False)
@@ -702,12 +702,14 @@ def _read_install_args(pip_args: list[str], *, uv: bool) -> _InstallArgs:
                         rejected=rejected)
 
 
+
 _COMMENT_RE = re.compile(r"(^|\s+)#.*$")
 
 
 def _logical_lines(lines: list[str]) -> list[str]:
     """A requirements file's lines as pip reads them (req_file.preprocess()): a line ending
-    in a backslash continues on the next (a comment line never does), then comments, which
+    in a backslash continues on the next with every backslash at its ends dropped (a comment
+    line never continues), then comments, which
     start at a `#` beginning the line or following whitespace, are removed."""
     joined: list[str] = []
     pending: list[str] = []
@@ -718,7 +720,7 @@ def _logical_lines(lines: list[str]) -> list[str]:
             joined.append("".join(pending) + line)
             pending = []
         else:
-            pending.append(line[:-1])
+            pending.append(line.strip("\\"))  # every backslash at either end, as pip's join_lines()
     if pending:
         joined.append("".join(pending))
     return [_ENV_VAR_RE.sub(_expand_env_var, stripped)
@@ -747,10 +749,16 @@ _REQUIREMENTS_BOMS = (
 _PEP263_ENCODING_RE = re.compile(rb"coding[:=]\s*([-\w.]+)")
 
 
-def _decode_requirements(data: bytes) -> str | None:
+def _decode_requirements(data: bytes, *, pip: bool = True) -> str | None:
     """A requirements file's text as pip decodes it: a byte-order mark names the encoding (and
     is dropped), else a `# coding:` comment in the first two lines, else UTF-8. None where pip
-    would fall back to the locale's encoding, which cannot be known here."""
+    may decode it in the locale's encoding (pip 24.0 always, pip 25.0 and later when it is not UTF-8),
+    which may read otherwise: pip ran in a locale that cannot be known here. Not *pip*: as uv
+    decodes it, after a UTF-8 or UTF-16 byte-order mark and otherwise as UTF-8, never by a
+    declaration (uv-fs read_to_string_transcode()): a byte it cannot decode is replaced after
+    a mark, and without one uv refuses the file, which is None."""
+    if not pip:
+        return _uv_decode_requirements(data)
     try:
         for bom, encoding in _REQUIREMENTS_BOMS:
             if data.startswith(bom):
@@ -758,8 +766,21 @@ def _decode_requirements(data: bytes) -> str | None:
         for line in data.split(b"\n")[:2]:
             if line[:1] == b"#" and (m := _PEP263_ENCODING_RE.search(line)):
                 return data.decode(m.group(1).decode("ascii"))
-        return data.decode("utf-8")
+        text = data.decode("utf-8")
     except (UnicodeDecodeError, LookupError):
+        return None
+    # Bytes that are not ASCII may be a line break or a space in another encoding.
+    return text if text.isascii() else None
+
+
+def _uv_decode_requirements(data: bytes) -> str | None:
+    """_decode_requirements() of a file uv reads."""
+    for bom, encoding in ((b"\xef\xbb\xbf", "utf-8"), (b"\xff\xfe", "utf-16-le"), (b"\xfe\xff", "utf-16-be")):
+        if data.startswith(bom):
+            return data[len(bom):].decode(encoding, errors="replace")
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
         return None
 
 
@@ -809,7 +830,7 @@ def _requirements_file_sources(path: str, _seen: set[Path] | None = None, *,
         if budget[0] <= 0:
             return unresolved
         budget[0] -= 1
-        text = _decode_requirements(safe_read.read_bytes(file))
+        text = _decode_requirements(safe_read.read_bytes(file), pip=pip)
     except (OSError, RuntimeError):
         return unresolved
     if text is None:
@@ -828,7 +849,10 @@ def _requirements_file_sources(path: str, _seen: set[Path] | None = None, *,
             options = [next((i for i in includes if i[0] == "--requirement"), includes[0])]
         for option, value in options:
             if option in ("--requirement", "--constraint"):
-                included_index, included = _requirements_file_sources(str(file.parent / (value or "")), ancestors,
+                joined = file.parent / (value or "")
+                if os.path.realpath(joined) != os.path.realpath(os.path.normpath(joined)):
+                    return unresolved   # pip 24.0 opens the join, pip 26.3 normalises it first
+                included_index, included = _requirements_file_sources(str(joined), ancestors,
                                                                      budget=budget, pip=pip)
                 index_url = included_index if included_index is not None else index_url
                 found |= included

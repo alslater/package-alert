@@ -480,6 +480,26 @@ def test_php_latest_version_parse_returns_first_entry():
     assert lang.latest_version_parse(data, "monolog/monolog") == "3.10.0"
 
 
+@pytest.mark.parametrize(("versions", "expected"), [
+    ([{"version": "4.0.0-RC1", "version_normalized": "4.0.0.0-RC1"},
+      {"version": "4.0.0-beta2", "version_normalized": "4.0.0.0-beta2"},
+      {"version": "3.10.0", "version_normalized": "3.10.0.0"}], "3.10.0"),
+    ([{"version": "v2.0.0-alpha1"}, {"version": "v1.9.0"}], "v1.9.0"),
+    ([{"version": "1.0.1-patch1", "version_normalized": "1.0.1.0-patch1"},
+      {"version": "1.0.1", "version_normalized": "1.0.1.0"}], "1.0.1-patch1"),
+    ([{"version": "dev-main", "version_normalized": "dev-main"},
+      {"version": "2.x-dev", "version_normalized": "2.9999999.9999999.9999999-dev"},
+      {"version": "1.2.0", "version_normalized": "1.2.0.0"}], "1.2.0"),
+    ([{"version": "1.1.0dev"}, {"version": "1.0.0"}], "1.0.0"),
+    ([{"version": "2.0.0-RC1", "version_normalized": "2.0.0.0-RC1"}], None),
+])
+def test_php_latest_version_parse_skips_pre_releases(versions, expected):
+    # composer require without a constraint installs the newest stable release.
+    from packagealert.languages.php import PhpLanguage
+    data = {"packages": {"monolog/monolog": versions}}
+    assert PhpLanguage().latest_version_parse(data, "monolog/monolog") == expected
+
+
 def test_php_latest_version_parse_empty_returns_none():
     from packagealert.languages.php import PhpLanguage
     lang = PhpLanguage()

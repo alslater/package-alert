@@ -320,6 +320,200 @@ def test_npm_parser_matches_npm_itself():
     )
 
 
+_NPA = json.loads((_FIXTURES / "npa.json").read_text())
+_NPA_NON_REGISTRY = {"git", "file", "directory", "remote"}
+
+
+def _npa_truth(reading: dict) -> dict:
+    """What a package argument is to npm-package-arg: an alias, a source that names no
+    package, a source other than the registry, and the registry package's name."""
+    eff = reading.get("sub") or reading
+    unnamed, non_registry = eff["name"] is None, eff["type"] in _NPA_NON_REGISTRY
+    return {"alias": reading["type"] == "alias", "unnamed": unnamed, "non_registry": non_registry,
+            "name": None if unnamed or non_registry else eff["name"].lower()}
+
+
+def test_npm_argument_reading_matches_npm_package_arg():
+    """Each npm-package-arg recorded (generate_npa.js) is the ground truth for how an
+    argument of `npm install` is read: as an alias, as a source naming no package (which
+    withholds the latest-version judgement), and as the registry or not (which decides
+    whether it is looked up). Where the recorded versions read it differently, any of their
+    readings will do, except that a source naming no package in one of them must be read
+    so. Where one of them refuses the argument (npm fails), reading it as an archive, as
+    the newer one does, will do too."""
+    from packagealert.languages.node import (
+        NodeLanguage,
+        _npm_alias_target,
+        _npm_explicit_spec_non_registry,
+        _npm_latest_name,
+        _npm_unnamed_source,
+    )
+
+    lang = NodeLanguage()
+    archive = {"alias": False, "unnamed": True, "non_registry": True, "name": None}
+    mismatches, checked = [], 0
+    for arg in _NPA["corpus"]:
+        readings = [r for r in (rs[arg] for rs in _NPA["readings"].values())]
+        truths = [_npa_truth(r) for r in readings if r is not None]
+        if not truths:
+            continue  # every version refuses it
+        checked += 1
+        target = _npm_alias_target(arg)
+        non_registry = _npm_explicit_spec_non_registry(target)
+        unnamed = _npm_unnamed_source(target)
+        name = lang.parse_package_spec(target)[0].lower() or None
+        ours = {"alias": target != arg, "unnamed": unnamed, "non_registry": non_registry,
+                "name": None if unnamed or non_registry else name}
+        allowed = truths + ([archive] if None in readings else [])
+        # Given the argument itself, an alias included, as npm-package-arg's own reading.
+        raw_non_registry = {r["type"] in _NPA_NON_REGISTRY for r in readings if r is not None}
+        if None in readings:
+            raw_non_registry.add(True)
+        if (given := _npm_explicit_spec_non_registry(arg)) not in raw_non_registry:
+            mismatches.append(f"{arg!r} as given: ours non-registry {given}, npm-package-arg {sorted(raw_non_registry)}")
+        for field in ("alias", "non_registry", "name"):
+            if ours[field] not in {t[field] for t in allowed}:
+                mismatches.append(f"{arg!r} {field}: ours {ours[field]!r}, npm-package-arg {[t[field] for t in truths]}")
+        if any(t["unnamed"] for t in truths) and not unnamed:
+            mismatches.append(f"{arg!r}: names no package to npm-package-arg, but ours reads it as named")
+        if not any(t["unnamed"] for t in allowed) and unnamed:
+            mismatches.append(f"{arg!r}: names its package to npm-package-arg, but ours reads it as unnamed")
+        # The latest dist-tag: the tag `latest`, or the range `*` a bare name asks for.
+        latest = {r["name"] if (r["type"], r.get("fetchSpec")) in (("tag", "latest"), ("range", "*")) else None
+                  for r in readings if r is not None}
+        if (got := _npm_latest_name(arg)) not in latest:
+            mismatches.append(f"{arg!r} latest: ours {got!r}, npm-package-arg {sorted(latest, key=str)}")
+    assert checked > 200
+    assert not mismatches, f"{len(mismatches)} arguments read differently:\n" + "\n".join(mismatches[:30])
+
+
+def test_npa_fixture_records_a_released_and_the_upstream_reading():
+    assert len(_NPA["readings"]) >= 2 and any(label.startswith("npm-") for label in _NPA["readings"])
+
+
+_PIP_REQ_LINE = json.loads((_FIXTURES / "pip_req_line.json").read_text())
+
+
+def _pip_line_readings(reading: dict) -> set[tuple]:
+    """Every reading of a requirements line that pip's reading of it permits: a copy from a
+    link under the name pip knows without a build, or one it does not know (which holds the
+    command); else the index package, unpinned unless pip pins exactly one version, or pinned
+    at an exact version that every specifier allows (`==2.29.0,<3`)."""
+    from packaging.specifiers import InvalidSpecifier, SpecifierSet
+
+    if reading["link"]:
+        return {("direct", reading["name"]), ("held",)} if reading["name"] else {("held",)}
+    specs, name = reading["specifier"], reading["name"]
+    exact = [v for o, v in specs if o in ("==", "===") and not v.endswith("*")]
+    out = set() if len(specs) == 1 and exact else {("unpinned", name)}
+    try:
+        allowed = SpecifierSet(",".join(o + v for o, v in specs))
+        out |= {("pinned", name, v) for v in exact if allowed.contains(v, prereleases=True)}
+    except InvalidSpecifier:
+        pass
+    return out
+
+
+def _pip_line_cases(tmp_path):
+    for line in _PIP_REQ_LINE["corpus"]:
+        readings = [r for r in (rs[line] for rs in _PIP_REQ_LINE["readings"].values()) if r is not None]
+        if readings:
+            path = tmp_path / f"reqs{len(line)}-{abs(hash(line))}.txt"
+            path.write_text(line + "\n")
+            yield line, path, readings
+
+
+def _pip_recorded(line: str) -> list[set[tuple]]:
+    return [_pip_line_readings(r) for r in (rs.get(line) for rs in _PIP_REQ_LINE["readings"].values()) if r]
+
+
+def _continued_readings(line: str, readings: list[dict]) -> tuple[set[tuple], set[tuple]]:
+    """For a line continued onto the next (`fork.tar.gz\\` then `==1.0`), which pip joins
+    into one requirement while pipx inject reads each line alone, as package-alert does
+    besides reading pip's join: every reading allowed, and the index projects that must be
+    read. Allowed are pip's joined reading, at no version (the version may be on the next
+    line), each line's reading alone, and the project pip makes of the first line when a
+    version follows it. Every index project pip installs must be read, at the version pip
+    pins when it pins one."""
+    first, *rest = line.split("\n")
+    allowed: set[tuple] = {("held",)}
+    for reading in [*(_pip_line_readings(r) for r in readings), *_pip_recorded(first.removesuffix("\\").strip()),
+                    *_pip_recorded(first + "\n==1.0"), *(r for n in rest for r in _pip_recorded(n.strip()))]:
+        allowed |= reading | {("unpinned", t[1]) for t in reading if t[0] == "pinned"}
+    required: set[tuple] = set()
+    for r in readings:
+        if not r["link"]:
+            exact = [v for o, v in r["specifier"] if o in ("==", "===") and not v.endswith("*")]
+            single = len(r["specifier"]) == 1 and exact
+            required.add(("pinned", r["name"], exact[0]) if single else ("name", r["name"]))
+    return allowed, required
+
+
+def _reads_required(got: set[tuple], required: set[tuple]) -> bool:
+    """Whether *got* reads every project in *required* (_continued_readings()), each pin as it is."""
+    names = {t[1] for t in got if t[0] in ("pinned", "unpinned")}
+    return all(req in got if req[0] == "pinned" else req[1] in names for req in required)
+
+
+def test_requirements_lines_are_read_as_pip_reads_them(tmp_path):
+    """pip's own parse of each line (generate_pip_req_line.py) is the ground truth for what
+    collect_requirements_packages() reads from it: a pin, a name without one, a copy whose
+    name pip knows, or a source naming no project (held). Holding the command is accepted
+    wherever pip reads a link, since it withholds more, never less, and required wherever pip
+    keeps a per-requirement option that applies to the whole command. A continued line is
+    judged by _continued_readings()."""
+    from packaging.utils import canonicalize_name
+
+    from packagealert.parsers.lockfiles import collect_requirements_packages
+
+    mismatches, checked = [], 0
+    for line, path, readings in _pip_line_cases(tmp_path):
+        checked += 1
+        holds: list[bool] = []
+        direct: list[str] = []
+        pinned, unpinned = collect_requirements_packages(path, set(), tmp_path, holds=holds, direct=direct)
+        got: set[tuple] = ({("pinned", canonicalize_name(p.name), p.version) for p in pinned}
+               | {("unpinned", canonicalize_name(p.name)) for p in unpinned}
+               | {("direct", canonicalize_name(n)) for n in direct}) or ({("held",)} if holds else set())
+        if "\\\n" in line:
+            allowed, required = _continued_readings(line, readings)
+            if not (got and got <= allowed and _reads_required(got, required)):
+                mismatches.append(f"{line!r}: ours {sorted(got)}, allowed {sorted(allowed)}, must read {required}")
+        elif not any(got and got <= _pip_line_readings(r) for r in readings):
+            mismatches.append(f"{line!r}: ours {sorted(got)}, pip {[sorted(_pip_line_readings(r)) for r in readings]}")
+        # pip applies a requirement's options other than these to the whole command (pip
+        # 24.0 installs no wheel once one carries --global-option), so they hold it.
+        if not holds and any(r and set(r["options"]) - {"hashes", "config_settings"} for r in readings):
+            mismatches.append(f"{line!r}: pip keeps {[r and r['options'] for r in readings]}, ours holds nothing")
+    assert checked > 400
+    assert not mismatches, f"{len(mismatches)} lines read differently from pip:\n" + "\n".join(mismatches[:30])
+
+
+def test_plugin_requirements_lines_are_read_as_pip_reads_them(tmp_path):
+    """The Python plugin's own requirements reader (the scan path) lists only index packages,
+    each as pip reads it; a line pip reads as a link lists nothing. A continued line is read
+    as test_requirements_lines_are_read_as_pip_reads_them() reads it."""
+    from packaging.utils import canonicalize_name
+
+    from packagealert.languages.python import _parse_requirements_txt
+
+    mismatches = []
+    for line, path, readings in _pip_line_cases(tmp_path):
+        got = {("pinned", canonicalize_name(s.name), s.version) if s.version else ("unpinned", canonicalize_name(s.name))
+               for s in _parse_requirements_txt(path, set(), tmp_path)}
+        if "\\\n" in line:
+            allowed, required = _continued_readings(line, readings)
+            if not (got <= allowed and _reads_required(got, required)):
+                mismatches.append(f"{line!r}: ours {sorted(got)}, allowed {sorted(allowed)}, must read {required}")
+        elif not any(got <= _pip_line_readings(r) and bool(got) == (not r["link"]) for r in readings):
+            mismatches.append(f"{line!r}: ours {sorted(got)}, pip {[sorted(_pip_line_readings(r)) for r in readings]}")
+    assert not mismatches, f"{len(mismatches)} lines read differently from pip:\n" + "\n".join(mismatches[:30])
+
+
+def test_pip_req_line_fixture_covers_several_pips():
+    assert len(_PIP_REQ_LINE["readings"]) >= 2
+
+
 _COMPOSER = json.loads((_FIXTURES / "composer.json").read_text())
 
 

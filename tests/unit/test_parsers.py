@@ -1,10 +1,10 @@
 import dataclasses
 import json
-from pathlib import Path
 
 import pytest
 
 from packagealert.parsers.lockfiles import (
+    ReadName,
     _is_pylock_filename,
     collect_requirements_packages,
 )
@@ -1248,7 +1248,7 @@ class TestCollectRequirementsPackages:
         a.write_text("-r shared.txt\n")
         b = tmp_path / "b.txt"
         b.write_text("-r shared.txt\n")
-        visited: set[Path] = set()
+        visited: set[ReadName] = set()
         pinned_a, _ = collect_requirements_packages(a, visited)
         pinned_b, _ = collect_requirements_packages(b, visited)
         # shared.txt is only processed once across both calls

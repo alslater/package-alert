@@ -1,0 +1,3487 @@
+{
+ "corpus": [
+  "lodash",
+  "lodash@1",
+  "lodash@4.17.20",
+  "lodash@^3",
+  "lodash@latest",
+  "lodash@npm:lodash",
+  "lodash@npm:lodash@1",
+  "lodash@npm:@s/y@^3",
+  "lodash@github:a/b",
+  "lodash@a/b",
+  "lodash@git+ssh://git@github.com/a/b.git",
+  "lodash@file:../x",
+  "lodash@./x",
+  "lodash@https://e.org/x.tgz",
+  "lodash@x.tgz",
+  "lodash@x.TAR",
+  "lodash@x.tar.zst",
+  "lodash@*",
+  "lodash@.x",
+  "lodash@~/x",
+  "lodash@C:x",
+  "lodash@FILE:x",
+  "lodash@NPM:lodash",
+  "lodash@a\\b",
+  "lodash@git+ssh:x",
+  "lodash@link:x",
+  "lodash@v1.0.0",
+  "lodash@>=1 <2",
+  "lodash@LATEST",
+  "lodash@Latest",
+  "lodash@ latest",
+  "lodash@latest ",
+  "lodash@next",
+  "lodash@",
+  "Lodash",
+  "Lodash@1",
+  "Lodash@4.17.20",
+  "Lodash@^3",
+  "Lodash@latest",
+  "Lodash@npm:lodash",
+  "Lodash@npm:lodash@1",
+  "Lodash@npm:@s/y@^3",
+  "Lodash@github:a/b",
+  "Lodash@a/b",
+  "Lodash@git+ssh://git@github.com/a/b.git",
+  "Lodash@file:../x",
+  "Lodash@./x",
+  "Lodash@https://e.org/x.tgz",
+  "Lodash@x.tgz",
+  "Lodash@x.TAR",
+  "Lodash@x.tar.zst",
+  "Lodash@*",
+  "Lodash@.x",
+  "Lodash@~/x",
+  "Lodash@C:x",
+  "Lodash@FILE:x",
+  "Lodash@NPM:lodash",
+  "Lodash@a\\b",
+  "Lodash@git+ssh:x",
+  "Lodash@link:x",
+  "Lodash@v1.0.0",
+  "Lodash@>=1 <2",
+  "Lodash@LATEST",
+  "Lodash@Latest",
+  "Lodash@ latest",
+  "Lodash@latest ",
+  "Lodash@next",
+  "Lodash@",
+  "@s/x",
+  "@s/x@1",
+  "@s/x@4.17.20",
+  "@s/x@^3",
+  "@s/x@latest",
+  "@s/x@npm:lodash",
+  "@s/x@npm:lodash@1",
+  "@s/x@npm:@s/y@^3",
+  "@s/x@github:a/b",
+  "@s/x@a/b",
+  "@s/x@git+ssh://git@github.com/a/b.git",
+  "@s/x@file:../x",
+  "@s/x@./x",
+  "@s/x@https://e.org/x.tgz",
+  "@s/x@x.tgz",
+  "@s/x@x.TAR",
+  "@s/x@x.tar.zst",
+  "@s/x@*",
+  "@s/x@.x",
+  "@s/x@~/x",
+  "@s/x@C:x",
+  "@s/x@FILE:x",
+  "@s/x@NPM:lodash",
+  "@s/x@a\\b",
+  "@s/x@git+ssh:x",
+  "@s/x@link:x",
+  "@s/x@v1.0.0",
+  "@s/x@>=1 <2",
+  "@s/x@LATEST",
+  "@s/x@Latest",
+  "@s/x@ latest",
+  "@s/x@latest ",
+  "@s/x@next",
+  "@s/x@",
+  "legacy",
+  "legacy@1",
+  "legacy@4.17.20",
+  "legacy@^3",
+  "legacy@latest",
+  "legacy@npm:lodash",
+  "legacy@npm:lodash@1",
+  "legacy@npm:@s/y@^3",
+  "legacy@github:a/b",
+  "legacy@a/b",
+  "legacy@git+ssh://git@github.com/a/b.git",
+  "legacy@file:../x",
+  "legacy@./x",
+  "legacy@https://e.org/x.tgz",
+  "legacy@x.tgz",
+  "legacy@x.TAR",
+  "legacy@x.tar.zst",
+  "legacy@*",
+  "legacy@.x",
+  "legacy@~/x",
+  "legacy@C:x",
+  "legacy@FILE:x",
+  "legacy@NPM:lodash",
+  "legacy@a\\b",
+  "legacy@git+ssh:x",
+  "legacy@link:x",
+  "legacy@v1.0.0",
+  "legacy@>=1 <2",
+  "legacy@LATEST",
+  "legacy@Latest",
+  "legacy@ latest",
+  "legacy@latest ",
+  "legacy@next",
+  "legacy@",
+  "fork",
+  "fork@1",
+  "fork@4.17.20",
+  "fork@^3",
+  "fork@latest",
+  "fork@npm:lodash",
+  "fork@npm:lodash@1",
+  "fork@npm:@s/y@^3",
+  "fork@github:a/b",
+  "fork@a/b",
+  "fork@git+ssh://git@github.com/a/b.git",
+  "fork@file:../x",
+  "fork@./x",
+  "fork@https://e.org/x.tgz",
+  "fork@x.tgz",
+  "fork@x.TAR",
+  "fork@x.tar.zst",
+  "fork@*",
+  "fork@.x",
+  "fork@~/x",
+  "fork@C:x",
+  "fork@FILE:x",
+  "fork@NPM:lodash",
+  "fork@a\\b",
+  "fork@git+ssh:x",
+  "fork@link:x",
+  "fork@v1.0.0",
+  "fork@>=1 <2",
+  "fork@LATEST",
+  "fork@Latest",
+  "fork@ latest",
+  "fork@latest ",
+  "fork@next",
+  "fork@",
+  "./fork",
+  "./fork@1",
+  "./fork@old",
+  "./fork@npm:other",
+  "./fork@npm:lodash@1",
+  "./fork#v1",
+  "./fork#semver:^1",
+  "../fork",
+  "../fork@1",
+  "../fork@old",
+  "../fork@npm:other",
+  "../fork@npm:lodash@1",
+  "../fork#v1",
+  "../fork#semver:^1",
+  "/abs/fork",
+  "/abs/fork@1",
+  "/abs/fork@old",
+  "/abs/fork@npm:other",
+  "/abs/fork@npm:lodash@1",
+  "/abs/fork#v1",
+  "/abs/fork#semver:^1",
+  "~/fork",
+  "~/fork@1",
+  "~/fork@old",
+  "~/fork@npm:other",
+  "~/fork@npm:lodash@1",
+  "~/fork#v1",
+  "~/fork#semver:^1",
+  "fork.tgz",
+  "fork.tgz@1",
+  "fork.tgz@old",
+  "fork.tgz@npm:other",
+  "fork.tgz@npm:lodash@1",
+  "fork.tgz#v1",
+  "fork.tgz#semver:^1",
+  "fork.TGZ",
+  "fork.TGZ@1",
+  "fork.TGZ@old",
+  "fork.TGZ@npm:other",
+  "fork.TGZ@npm:lodash@1",
+  "fork.TGZ#v1",
+  "fork.TGZ#semver:^1",
+  "fork.tar.gz",
+  "fork.tar.gz@1",
+  "fork.tar.gz@old",
+  "fork.tar.gz@npm:other",
+  "fork.tar.gz@npm:lodash@1",
+  "fork.tar.gz#v1",
+  "fork.tar.gz#semver:^1",
+  "fork.Tar.Gz",
+  "fork.Tar.Gz@1",
+  "fork.Tar.Gz@old",
+  "fork.Tar.Gz@npm:other",
+  "fork.Tar.Gz@npm:lodash@1",
+  "fork.Tar.Gz#v1",
+  "fork.Tar.Gz#semver:^1",
+  "fork.tar",
+  "fork.tar@1",
+  "fork.tar@old",
+  "fork.tar@npm:other",
+  "fork.tar@npm:lodash@1",
+  "fork.tar#v1",
+  "fork.tar#semver:^1",
+  "fork.tar.zst",
+  "fork.tar.zst@1",
+  "fork.tar.zst@old",
+  "fork.tar.zst@npm:other",
+  "fork.tar.zst@npm:lodash@1",
+  "fork.tar.zst#v1",
+  "fork.tar.zst#semver:^1",
+  "fork.tzst",
+  "fork.tzst@1",
+  "fork.tzst@old",
+  "fork.tzst@npm:other",
+  "fork.tzst@npm:lodash@1",
+  "fork.tzst#v1",
+  "fork.tzst#semver:^1",
+  "fork.TZST",
+  "fork.TZST@1",
+  "fork.TZST@old",
+  "fork.TZST@npm:other",
+  "fork.TZST@npm:lodash@1",
+  "fork.TZST#v1",
+  "fork.TZST#semver:^1",
+  "vendor/fork",
+  "vendor/fork@1",
+  "vendor/fork@old",
+  "vendor/fork@npm:other",
+  "vendor/fork@npm:lodash@1",
+  "vendor/fork#v1",
+  "vendor/fork#semver:^1",
+  "user/repo",
+  "user/repo@1",
+  "user/repo@old",
+  "user/repo@npm:other",
+  "user/repo@npm:lodash@1",
+  "user/repo#v1",
+  "user/repo#semver:^1",
+  "github:user/repo",
+  "github:user/repo@1",
+  "github:user/repo@old",
+  "github:user/repo@npm:other",
+  "github:user/repo@npm:lodash@1",
+  "github:user/repo#v1",
+  "github:user/repo#semver:^1",
+  "gitlab:u/r",
+  "gitlab:u/r@1",
+  "gitlab:u/r@old",
+  "gitlab:u/r@npm:other",
+  "gitlab:u/r@npm:lodash@1",
+  "gitlab:u/r#v1",
+  "gitlab:u/r#semver:^1",
+  "bitbucket:u/r",
+  "bitbucket:u/r@1",
+  "bitbucket:u/r@old",
+  "bitbucket:u/r@npm:other",
+  "bitbucket:u/r@npm:lodash@1",
+  "bitbucket:u/r#v1",
+  "bitbucket:u/r#semver:^1",
+  "gist:abc",
+  "gist:abc@1",
+  "gist:abc@old",
+  "gist:abc@npm:other",
+  "gist:abc@npm:lodash@1",
+  "gist:abc#v1",
+  "gist:abc#semver:^1",
+  "git:fork",
+  "git:fork@1",
+  "git:fork@old",
+  "git:fork@npm:other",
+  "git:fork@npm:lodash@1",
+  "git:fork#v1",
+  "git:fork#semver:^1",
+  "git://h.org/r.git",
+  "git://h.org/r.git@1",
+  "git://h.org/r.git@old",
+  "git://h.org/r.git@npm:other",
+  "git://h.org/r.git@npm:lodash@1",
+  "git://h.org/r.git#v1",
+  "git://h.org/r.git#semver:^1",
+  "git+ssh://git@h.org/r.git",
+  "git+ssh://git@h.org/r.git@1",
+  "git+ssh://git@h.org/r.git@old",
+  "git+ssh://git@h.org/r.git@npm:other",
+  "git+ssh://git@h.org/r.git@npm:lodash@1",
+  "git+ssh://git@h.org/r.git#v1",
+  "git+ssh://git@h.org/r.git#semver:^1",
+  "git+https://h.org/r.git",
+  "git+https://h.org/r.git@1",
+  "git+https://h.org/r.git@old",
+  "git+https://h.org/r.git@npm:other",
+  "git+https://h.org/r.git@npm:lodash@1",
+  "git+https://h.org/r.git#v1",
+  "git+https://h.org/r.git#semver:^1",
+  "git@github.com:org/fork.git",
+  "git@github.com:org/fork.git@1",
+  "git@github.com:org/fork.git@old",
+  "git@github.com:org/fork.git@npm:other",
+  "git@github.com:org/fork.git@npm:lodash@1",
+  "git@github.com:org/fork.git#v1",
+  "git@github.com:org/fork.git#semver:^1",
+  "https://e.org/fork.tgz",
+  "https://e.org/fork.tgz@1",
+  "https://e.org/fork.tgz@old",
+  "https://e.org/fork.tgz@npm:other",
+  "https://e.org/fork.tgz@npm:lodash@1",
+  "https://e.org/fork.tgz#v1",
+  "https://e.org/fork.tgz#semver:^1",
+  "http://e.org/x",
+  "http://e.org/x@1",
+  "http://e.org/x@old",
+  "http://e.org/x@npm:other",
+  "http://e.org/x@npm:lodash@1",
+  "http://e.org/x#v1",
+  "http://e.org/x#semver:^1",
+  "file:fork",
+  "file:fork@1",
+  "file:fork@old",
+  "file:fork@npm:other",
+  "file:fork@npm:lodash@1",
+  "file:fork#v1",
+  "file:fork#semver:^1",
+  "file:../fork.tgz",
+  "file:../fork.tgz@1",
+  "file:../fork.tgz@old",
+  "file:../fork.tgz@npm:other",
+  "file:../fork.tgz@npm:lodash@1",
+  "file:../fork.tgz#v1",
+  "file:../fork.tgz#semver:^1",
+  "link:fork",
+  "link:fork@1",
+  "link:fork@old",
+  "link:fork@npm:other",
+  "link:fork@npm:lodash@1",
+  "link:fork#v1",
+  "link:fork#semver:^1",
+  "ftp://e.org/f",
+  "ftp://e.org/f@1",
+  "ftp://e.org/f@old",
+  "ftp://e.org/f@npm:other",
+  "ftp://e.org/f@npm:lodash@1",
+  "ftp://e.org/f#v1",
+  "ftp://e.org/f#semver:^1",
+  "svn:x",
+  "svn:x@1",
+  "svn:x@old",
+  "svn:x@npm:other",
+  "svn:x@npm:lodash@1",
+  "svn:x#v1",
+  "svn:x#semver:^1",
+  "git+file:///w/r",
+  "git+file:///w/r@1",
+  "git+file:///w/r@old",
+  "git+file:///w/r@npm:other",
+  "git+file:///w/r@npm:lodash@1",
+  "git+file:///w/r#v1",
+  "git+file:///w/r#semver:^1",
+  "legacy@npm:./fork",
+  "legacy@npm:../fork",
+  "legacy@npm:/abs/fork",
+  "legacy@npm:~/fork",
+  "legacy@npm:fork.tgz",
+  "legacy@npm:fork.TGZ",
+  "legacy@npm:fork.tar.gz",
+  "legacy@npm:fork.Tar.Gz",
+  "legacy@npm:fork.tar",
+  "legacy@npm:fork.tar.zst",
+  "legacy@npm:fork.tzst",
+  "legacy@npm:fork.TZST",
+  "legacy@npm:vendor/fork",
+  "legacy@npm:user/repo",
+  "legacy@npm:github:user/repo",
+  "legacy@npm:gitlab:u/r",
+  "legacy@npm:bitbucket:u/r",
+  "legacy@npm:gist:abc",
+  "legacy@npm:git:fork",
+  "legacy@npm:git://h.org/r.git",
+  "legacy@npm:git+ssh://git@h.org/r.git",
+  "legacy@npm:git+https://h.org/r.git",
+  "legacy@npm:git@github.com:org/fork.git",
+  "legacy@npm:https://e.org/fork.tgz",
+  "legacy@npm:http://e.org/x",
+  "legacy@npm:file:fork",
+  "legacy@npm:file:../fork.tgz",
+  "legacy@npm:link:fork",
+  "legacy@npm:ftp://e.org/f",
+  "legacy@npm:svn:x",
+  "legacy@npm:git+file:///w/r"
+ ],
+ "readings": {
+  "npm-12.2.1": {
+   "lodash": {
+    "type": "range",
+    "name": "lodash",
+    "fetchSpec": "*"
+   },
+   "lodash@1": {
+    "type": "range",
+    "name": "lodash",
+    "fetchSpec": "1"
+   },
+   "lodash@4.17.20": {
+    "type": "version",
+    "name": "lodash"
+   },
+   "lodash@^3": {
+    "type": "range",
+    "name": "lodash",
+    "fetchSpec": "^3"
+   },
+   "lodash@latest": {
+    "type": "tag",
+    "name": "lodash",
+    "fetchSpec": "latest"
+   },
+   "lodash@npm:lodash": {
+    "type": "alias",
+    "name": "lodash",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "lodash@npm:lodash@1": {
+    "type": "alias",
+    "name": "lodash",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "lodash@npm:@s/y@^3": {
+    "type": "alias",
+    "name": "lodash",
+    "sub": {
+     "type": "range",
+     "name": "@s/y"
+    }
+   },
+   "lodash@github:a/b": {
+    "type": "git",
+    "name": "lodash"
+   },
+   "lodash@a/b": {
+    "type": "git",
+    "name": "lodash"
+   },
+   "lodash@git+ssh://git@github.com/a/b.git": {
+    "type": "git",
+    "name": "lodash"
+   },
+   "lodash@file:../x": {
+    "type": "directory",
+    "name": "lodash"
+   },
+   "lodash@./x": {
+    "type": "directory",
+    "name": "lodash"
+   },
+   "lodash@https://e.org/x.tgz": {
+    "type": "remote",
+    "name": "lodash"
+   },
+   "lodash@x.tgz": {
+    "type": "file",
+    "name": "lodash"
+   },
+   "lodash@x.TAR": {
+    "type": "file",
+    "name": "lodash"
+   },
+   "lodash@x.tar.zst": {
+    "type": "tag",
+    "name": "lodash",
+    "fetchSpec": "x.tar.zst"
+   },
+   "lodash@*": {
+    "type": "range",
+    "name": "lodash",
+    "fetchSpec": "*"
+   },
+   "lodash@.x": {
+    "type": "directory",
+    "name": "lodash"
+   },
+   "lodash@~/x": {
+    "type": "directory",
+    "name": "lodash"
+   },
+   "lodash@C:x": {
+    "type": "directory",
+    "name": "lodash"
+   },
+   "lodash@FILE:x": {
+    "type": "directory",
+    "name": "lodash"
+   },
+   "lodash@NPM:lodash": {
+    "type": "alias",
+    "name": "lodash",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "lodash@a\\b": null,
+   "lodash@git+ssh:x": {
+    "type": "git",
+    "name": "lodash"
+   },
+   "lodash@link:x": null,
+   "lodash@v1.0.0": {
+    "type": "version",
+    "name": "lodash"
+   },
+   "lodash@>=1 <2": {
+    "type": "range",
+    "name": "lodash",
+    "fetchSpec": ">=1 <2"
+   },
+   "lodash@LATEST": {
+    "type": "tag",
+    "name": "lodash",
+    "fetchSpec": "LATEST"
+   },
+   "lodash@Latest": {
+    "type": "tag",
+    "name": "lodash",
+    "fetchSpec": "Latest"
+   },
+   "lodash@ latest": {
+    "type": "tag",
+    "name": "lodash",
+    "fetchSpec": "latest"
+   },
+   "lodash@latest ": {
+    "type": "tag",
+    "name": "lodash",
+    "fetchSpec": "latest"
+   },
+   "lodash@next": {
+    "type": "tag",
+    "name": "lodash",
+    "fetchSpec": "next"
+   },
+   "lodash@": {
+    "type": "range",
+    "name": "lodash",
+    "fetchSpec": "*"
+   },
+   "Lodash": {
+    "type": "range",
+    "name": "Lodash",
+    "fetchSpec": "*"
+   },
+   "Lodash@1": {
+    "type": "range",
+    "name": "Lodash",
+    "fetchSpec": "1"
+   },
+   "Lodash@4.17.20": {
+    "type": "version",
+    "name": "Lodash"
+   },
+   "Lodash@^3": {
+    "type": "range",
+    "name": "Lodash",
+    "fetchSpec": "^3"
+   },
+   "Lodash@latest": {
+    "type": "tag",
+    "name": "Lodash",
+    "fetchSpec": "latest"
+   },
+   "Lodash@npm:lodash": {
+    "type": "alias",
+    "name": "Lodash",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "Lodash@npm:lodash@1": {
+    "type": "alias",
+    "name": "Lodash",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "Lodash@npm:@s/y@^3": {
+    "type": "alias",
+    "name": "Lodash",
+    "sub": {
+     "type": "range",
+     "name": "@s/y"
+    }
+   },
+   "Lodash@github:a/b": {
+    "type": "git",
+    "name": "Lodash"
+   },
+   "Lodash@a/b": {
+    "type": "git",
+    "name": "Lodash"
+   },
+   "Lodash@git+ssh://git@github.com/a/b.git": {
+    "type": "git",
+    "name": "Lodash"
+   },
+   "Lodash@file:../x": {
+    "type": "directory",
+    "name": "Lodash"
+   },
+   "Lodash@./x": {
+    "type": "directory",
+    "name": "Lodash"
+   },
+   "Lodash@https://e.org/x.tgz": {
+    "type": "remote",
+    "name": "Lodash"
+   },
+   "Lodash@x.tgz": {
+    "type": "file",
+    "name": "Lodash"
+   },
+   "Lodash@x.TAR": {
+    "type": "file",
+    "name": "Lodash"
+   },
+   "Lodash@x.tar.zst": {
+    "type": "tag",
+    "name": "Lodash",
+    "fetchSpec": "x.tar.zst"
+   },
+   "Lodash@*": {
+    "type": "range",
+    "name": "Lodash",
+    "fetchSpec": "*"
+   },
+   "Lodash@.x": {
+    "type": "directory",
+    "name": "Lodash"
+   },
+   "Lodash@~/x": {
+    "type": "directory",
+    "name": "Lodash"
+   },
+   "Lodash@C:x": {
+    "type": "directory",
+    "name": "Lodash"
+   },
+   "Lodash@FILE:x": {
+    "type": "directory",
+    "name": "Lodash"
+   },
+   "Lodash@NPM:lodash": {
+    "type": "alias",
+    "name": "Lodash",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "Lodash@a\\b": null,
+   "Lodash@git+ssh:x": {
+    "type": "git",
+    "name": "Lodash"
+   },
+   "Lodash@link:x": null,
+   "Lodash@v1.0.0": {
+    "type": "version",
+    "name": "Lodash"
+   },
+   "Lodash@>=1 <2": {
+    "type": "range",
+    "name": "Lodash",
+    "fetchSpec": ">=1 <2"
+   },
+   "Lodash@LATEST": {
+    "type": "tag",
+    "name": "Lodash",
+    "fetchSpec": "LATEST"
+   },
+   "Lodash@Latest": {
+    "type": "tag",
+    "name": "Lodash",
+    "fetchSpec": "Latest"
+   },
+   "Lodash@ latest": {
+    "type": "tag",
+    "name": "Lodash",
+    "fetchSpec": "latest"
+   },
+   "Lodash@latest ": {
+    "type": "tag",
+    "name": "Lodash",
+    "fetchSpec": "latest"
+   },
+   "Lodash@next": {
+    "type": "tag",
+    "name": "Lodash",
+    "fetchSpec": "next"
+   },
+   "Lodash@": {
+    "type": "range",
+    "name": "Lodash",
+    "fetchSpec": "*"
+   },
+   "@s/x": {
+    "type": "range",
+    "name": "@s/x",
+    "fetchSpec": "*"
+   },
+   "@s/x@1": {
+    "type": "range",
+    "name": "@s/x",
+    "fetchSpec": "1"
+   },
+   "@s/x@4.17.20": {
+    "type": "version",
+    "name": "@s/x"
+   },
+   "@s/x@^3": {
+    "type": "range",
+    "name": "@s/x",
+    "fetchSpec": "^3"
+   },
+   "@s/x@latest": {
+    "type": "tag",
+    "name": "@s/x",
+    "fetchSpec": "latest"
+   },
+   "@s/x@npm:lodash": {
+    "type": "alias",
+    "name": "@s/x",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "@s/x@npm:lodash@1": {
+    "type": "alias",
+    "name": "@s/x",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "@s/x@npm:@s/y@^3": {
+    "type": "alias",
+    "name": "@s/x",
+    "sub": {
+     "type": "range",
+     "name": "@s/y"
+    }
+   },
+   "@s/x@github:a/b": {
+    "type": "git",
+    "name": "@s/x"
+   },
+   "@s/x@a/b": {
+    "type": "git",
+    "name": "@s/x"
+   },
+   "@s/x@git+ssh://git@github.com/a/b.git": {
+    "type": "git",
+    "name": "@s/x"
+   },
+   "@s/x@file:../x": {
+    "type": "directory",
+    "name": "@s/x"
+   },
+   "@s/x@./x": {
+    "type": "directory",
+    "name": "@s/x"
+   },
+   "@s/x@https://e.org/x.tgz": {
+    "type": "remote",
+    "name": "@s/x"
+   },
+   "@s/x@x.tgz": {
+    "type": "file",
+    "name": "@s/x"
+   },
+   "@s/x@x.TAR": {
+    "type": "file",
+    "name": "@s/x"
+   },
+   "@s/x@x.tar.zst": {
+    "type": "tag",
+    "name": "@s/x",
+    "fetchSpec": "x.tar.zst"
+   },
+   "@s/x@*": {
+    "type": "range",
+    "name": "@s/x",
+    "fetchSpec": "*"
+   },
+   "@s/x@.x": {
+    "type": "directory",
+    "name": "@s/x"
+   },
+   "@s/x@~/x": {
+    "type": "directory",
+    "name": "@s/x"
+   },
+   "@s/x@C:x": {
+    "type": "directory",
+    "name": "@s/x"
+   },
+   "@s/x@FILE:x": {
+    "type": "directory",
+    "name": "@s/x"
+   },
+   "@s/x@NPM:lodash": {
+    "type": "alias",
+    "name": "@s/x",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "@s/x@a\\b": null,
+   "@s/x@git+ssh:x": {
+    "type": "git",
+    "name": "@s/x"
+   },
+   "@s/x@link:x": null,
+   "@s/x@v1.0.0": {
+    "type": "version",
+    "name": "@s/x"
+   },
+   "@s/x@>=1 <2": {
+    "type": "range",
+    "name": "@s/x",
+    "fetchSpec": ">=1 <2"
+   },
+   "@s/x@LATEST": {
+    "type": "tag",
+    "name": "@s/x",
+    "fetchSpec": "LATEST"
+   },
+   "@s/x@Latest": {
+    "type": "tag",
+    "name": "@s/x",
+    "fetchSpec": "Latest"
+   },
+   "@s/x@ latest": {
+    "type": "tag",
+    "name": "@s/x",
+    "fetchSpec": "latest"
+   },
+   "@s/x@latest ": {
+    "type": "tag",
+    "name": "@s/x",
+    "fetchSpec": "latest"
+   },
+   "@s/x@next": {
+    "type": "tag",
+    "name": "@s/x",
+    "fetchSpec": "next"
+   },
+   "@s/x@": {
+    "type": "range",
+    "name": "@s/x",
+    "fetchSpec": "*"
+   },
+   "legacy": {
+    "type": "range",
+    "name": "legacy",
+    "fetchSpec": "*"
+   },
+   "legacy@1": {
+    "type": "range",
+    "name": "legacy",
+    "fetchSpec": "1"
+   },
+   "legacy@4.17.20": {
+    "type": "version",
+    "name": "legacy"
+   },
+   "legacy@^3": {
+    "type": "range",
+    "name": "legacy",
+    "fetchSpec": "^3"
+   },
+   "legacy@latest": {
+    "type": "tag",
+    "name": "legacy",
+    "fetchSpec": "latest"
+   },
+   "legacy@npm:lodash": {
+    "type": "alias",
+    "name": "legacy",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "legacy@npm:lodash@1": {
+    "type": "alias",
+    "name": "legacy",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "legacy@npm:@s/y@^3": {
+    "type": "alias",
+    "name": "legacy",
+    "sub": {
+     "type": "range",
+     "name": "@s/y"
+    }
+   },
+   "legacy@github:a/b": {
+    "type": "git",
+    "name": "legacy"
+   },
+   "legacy@a/b": {
+    "type": "git",
+    "name": "legacy"
+   },
+   "legacy@git+ssh://git@github.com/a/b.git": {
+    "type": "git",
+    "name": "legacy"
+   },
+   "legacy@file:../x": {
+    "type": "directory",
+    "name": "legacy"
+   },
+   "legacy@./x": {
+    "type": "directory",
+    "name": "legacy"
+   },
+   "legacy@https://e.org/x.tgz": {
+    "type": "remote",
+    "name": "legacy"
+   },
+   "legacy@x.tgz": {
+    "type": "file",
+    "name": "legacy"
+   },
+   "legacy@x.TAR": {
+    "type": "file",
+    "name": "legacy"
+   },
+   "legacy@x.tar.zst": {
+    "type": "tag",
+    "name": "legacy",
+    "fetchSpec": "x.tar.zst"
+   },
+   "legacy@*": {
+    "type": "range",
+    "name": "legacy",
+    "fetchSpec": "*"
+   },
+   "legacy@.x": {
+    "type": "directory",
+    "name": "legacy"
+   },
+   "legacy@~/x": {
+    "type": "directory",
+    "name": "legacy"
+   },
+   "legacy@C:x": {
+    "type": "directory",
+    "name": "legacy"
+   },
+   "legacy@FILE:x": {
+    "type": "directory",
+    "name": "legacy"
+   },
+   "legacy@NPM:lodash": {
+    "type": "alias",
+    "name": "legacy",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "legacy@a\\b": null,
+   "legacy@git+ssh:x": {
+    "type": "git",
+    "name": "legacy"
+   },
+   "legacy@link:x": null,
+   "legacy@v1.0.0": {
+    "type": "version",
+    "name": "legacy"
+   },
+   "legacy@>=1 <2": {
+    "type": "range",
+    "name": "legacy",
+    "fetchSpec": ">=1 <2"
+   },
+   "legacy@LATEST": {
+    "type": "tag",
+    "name": "legacy",
+    "fetchSpec": "LATEST"
+   },
+   "legacy@Latest": {
+    "type": "tag",
+    "name": "legacy",
+    "fetchSpec": "Latest"
+   },
+   "legacy@ latest": {
+    "type": "tag",
+    "name": "legacy",
+    "fetchSpec": "latest"
+   },
+   "legacy@latest ": {
+    "type": "tag",
+    "name": "legacy",
+    "fetchSpec": "latest"
+   },
+   "legacy@next": {
+    "type": "tag",
+    "name": "legacy",
+    "fetchSpec": "next"
+   },
+   "legacy@": {
+    "type": "range",
+    "name": "legacy",
+    "fetchSpec": "*"
+   },
+   "fork": {
+    "type": "range",
+    "name": "fork",
+    "fetchSpec": "*"
+   },
+   "fork@1": {
+    "type": "range",
+    "name": "fork",
+    "fetchSpec": "1"
+   },
+   "fork@4.17.20": {
+    "type": "version",
+    "name": "fork"
+   },
+   "fork@^3": {
+    "type": "range",
+    "name": "fork",
+    "fetchSpec": "^3"
+   },
+   "fork@latest": {
+    "type": "tag",
+    "name": "fork",
+    "fetchSpec": "latest"
+   },
+   "fork@npm:lodash": {
+    "type": "alias",
+    "name": "fork",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "fork@npm:lodash@1": {
+    "type": "alias",
+    "name": "fork",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "fork@npm:@s/y@^3": {
+    "type": "alias",
+    "name": "fork",
+    "sub": {
+     "type": "range",
+     "name": "@s/y"
+    }
+   },
+   "fork@github:a/b": {
+    "type": "git",
+    "name": "fork"
+   },
+   "fork@a/b": {
+    "type": "git",
+    "name": "fork"
+   },
+   "fork@git+ssh://git@github.com/a/b.git": {
+    "type": "git",
+    "name": "fork"
+   },
+   "fork@file:../x": {
+    "type": "directory",
+    "name": "fork"
+   },
+   "fork@./x": {
+    "type": "directory",
+    "name": "fork"
+   },
+   "fork@https://e.org/x.tgz": {
+    "type": "remote",
+    "name": "fork"
+   },
+   "fork@x.tgz": {
+    "type": "file",
+    "name": "fork"
+   },
+   "fork@x.TAR": {
+    "type": "file",
+    "name": "fork"
+   },
+   "fork@x.tar.zst": {
+    "type": "tag",
+    "name": "fork",
+    "fetchSpec": "x.tar.zst"
+   },
+   "fork@*": {
+    "type": "range",
+    "name": "fork",
+    "fetchSpec": "*"
+   },
+   "fork@.x": {
+    "type": "directory",
+    "name": "fork"
+   },
+   "fork@~/x": {
+    "type": "directory",
+    "name": "fork"
+   },
+   "fork@C:x": {
+    "type": "directory",
+    "name": "fork"
+   },
+   "fork@FILE:x": {
+    "type": "directory",
+    "name": "fork"
+   },
+   "fork@NPM:lodash": {
+    "type": "alias",
+    "name": "fork",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "fork@a\\b": null,
+   "fork@git+ssh:x": {
+    "type": "git",
+    "name": "fork"
+   },
+   "fork@link:x": null,
+   "fork@v1.0.0": {
+    "type": "version",
+    "name": "fork"
+   },
+   "fork@>=1 <2": {
+    "type": "range",
+    "name": "fork",
+    "fetchSpec": ">=1 <2"
+   },
+   "fork@LATEST": {
+    "type": "tag",
+    "name": "fork",
+    "fetchSpec": "LATEST"
+   },
+   "fork@Latest": {
+    "type": "tag",
+    "name": "fork",
+    "fetchSpec": "Latest"
+   },
+   "fork@ latest": {
+    "type": "tag",
+    "name": "fork",
+    "fetchSpec": "latest"
+   },
+   "fork@latest ": {
+    "type": "tag",
+    "name": "fork",
+    "fetchSpec": "latest"
+   },
+   "fork@next": {
+    "type": "tag",
+    "name": "fork",
+    "fetchSpec": "next"
+   },
+   "fork@": {
+    "type": "range",
+    "name": "fork",
+    "fetchSpec": "*"
+   },
+   "./fork": {
+    "type": "directory",
+    "name": null
+   },
+   "./fork@1": {
+    "type": "directory",
+    "name": null
+   },
+   "./fork@old": {
+    "type": "directory",
+    "name": null
+   },
+   "./fork@npm:other": {
+    "type": "directory",
+    "name": null
+   },
+   "./fork@npm:lodash@1": {
+    "type": "directory",
+    "name": null
+   },
+   "./fork#v1": {
+    "type": "directory",
+    "name": null
+   },
+   "./fork#semver:^1": {
+    "type": "directory",
+    "name": null
+   },
+   "../fork": {
+    "type": "directory",
+    "name": null
+   },
+   "../fork@1": {
+    "type": "directory",
+    "name": null
+   },
+   "../fork@old": {
+    "type": "directory",
+    "name": null
+   },
+   "../fork@npm:other": {
+    "type": "directory",
+    "name": null
+   },
+   "../fork@npm:lodash@1": {
+    "type": "directory",
+    "name": null
+   },
+   "../fork#v1": {
+    "type": "directory",
+    "name": null
+   },
+   "../fork#semver:^1": {
+    "type": "directory",
+    "name": null
+   },
+   "/abs/fork": {
+    "type": "directory",
+    "name": null
+   },
+   "/abs/fork@1": {
+    "type": "directory",
+    "name": null
+   },
+   "/abs/fork@old": {
+    "type": "directory",
+    "name": null
+   },
+   "/abs/fork@npm:other": {
+    "type": "directory",
+    "name": null
+   },
+   "/abs/fork@npm:lodash@1": {
+    "type": "directory",
+    "name": null
+   },
+   "/abs/fork#v1": {
+    "type": "directory",
+    "name": null
+   },
+   "/abs/fork#semver:^1": {
+    "type": "directory",
+    "name": null
+   },
+   "~/fork": {
+    "type": "directory",
+    "name": null
+   },
+   "~/fork@1": {
+    "type": "directory",
+    "name": null
+   },
+   "~/fork@old": {
+    "type": "directory",
+    "name": null
+   },
+   "~/fork@npm:other": {
+    "type": "directory",
+    "name": null
+   },
+   "~/fork@npm:lodash@1": {
+    "type": "directory",
+    "name": null
+   },
+   "~/fork#v1": {
+    "type": "directory",
+    "name": null
+   },
+   "~/fork#semver:^1": {
+    "type": "directory",
+    "name": null
+   },
+   "fork.tgz": {
+    "type": "file",
+    "name": null
+   },
+   "fork.tgz@1": null,
+   "fork.tgz@old": null,
+   "fork.tgz@npm:other": null,
+   "fork.tgz@npm:lodash@1": null,
+   "fork.tgz#v1": null,
+   "fork.tgz#semver:^1": null,
+   "fork.TGZ": {
+    "type": "file",
+    "name": null
+   },
+   "fork.TGZ@1": null,
+   "fork.TGZ@old": null,
+   "fork.TGZ@npm:other": null,
+   "fork.TGZ@npm:lodash@1": null,
+   "fork.TGZ#v1": null,
+   "fork.TGZ#semver:^1": null,
+   "fork.tar.gz": {
+    "type": "file",
+    "name": null
+   },
+   "fork.tar.gz@1": null,
+   "fork.tar.gz@old": null,
+   "fork.tar.gz@npm:other": null,
+   "fork.tar.gz@npm:lodash@1": null,
+   "fork.tar.gz#v1": null,
+   "fork.tar.gz#semver:^1": null,
+   "fork.Tar.Gz": {
+    "type": "file",
+    "name": null
+   },
+   "fork.Tar.Gz@1": null,
+   "fork.Tar.Gz@old": null,
+   "fork.Tar.Gz@npm:other": null,
+   "fork.Tar.Gz@npm:lodash@1": null,
+   "fork.Tar.Gz#v1": null,
+   "fork.Tar.Gz#semver:^1": null,
+   "fork.tar": {
+    "type": "file",
+    "name": null
+   },
+   "fork.tar@1": null,
+   "fork.tar@old": null,
+   "fork.tar@npm:other": null,
+   "fork.tar@npm:lodash@1": null,
+   "fork.tar#v1": null,
+   "fork.tar#semver:^1": null,
+   "fork.tar.zst": {
+    "type": "range",
+    "name": "fork.tar.zst",
+    "fetchSpec": "*"
+   },
+   "fork.tar.zst@1": {
+    "type": "range",
+    "name": "fork.tar.zst",
+    "fetchSpec": "1"
+   },
+   "fork.tar.zst@old": {
+    "type": "tag",
+    "name": "fork.tar.zst",
+    "fetchSpec": "old"
+   },
+   "fork.tar.zst@npm:other": {
+    "type": "alias",
+    "name": "fork.tar.zst",
+    "sub": {
+     "type": "range",
+     "name": "other"
+    }
+   },
+   "fork.tar.zst@npm:lodash@1": {
+    "type": "alias",
+    "name": "fork.tar.zst",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "fork.tar.zst#v1": null,
+   "fork.tar.zst#semver:^1": null,
+   "fork.tzst": {
+    "type": "range",
+    "name": "fork.tzst",
+    "fetchSpec": "*"
+   },
+   "fork.tzst@1": {
+    "type": "range",
+    "name": "fork.tzst",
+    "fetchSpec": "1"
+   },
+   "fork.tzst@old": {
+    "type": "tag",
+    "name": "fork.tzst",
+    "fetchSpec": "old"
+   },
+   "fork.tzst@npm:other": {
+    "type": "alias",
+    "name": "fork.tzst",
+    "sub": {
+     "type": "range",
+     "name": "other"
+    }
+   },
+   "fork.tzst@npm:lodash@1": {
+    "type": "alias",
+    "name": "fork.tzst",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "fork.tzst#v1": null,
+   "fork.tzst#semver:^1": null,
+   "fork.TZST": {
+    "type": "range",
+    "name": "fork.TZST",
+    "fetchSpec": "*"
+   },
+   "fork.TZST@1": {
+    "type": "range",
+    "name": "fork.TZST",
+    "fetchSpec": "1"
+   },
+   "fork.TZST@old": {
+    "type": "tag",
+    "name": "fork.TZST",
+    "fetchSpec": "old"
+   },
+   "fork.TZST@npm:other": {
+    "type": "alias",
+    "name": "fork.TZST",
+    "sub": {
+     "type": "range",
+     "name": "other"
+    }
+   },
+   "fork.TZST@npm:lodash@1": {
+    "type": "alias",
+    "name": "fork.TZST",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "fork.TZST#v1": null,
+   "fork.TZST#semver:^1": null,
+   "vendor/fork": {
+    "type": "git",
+    "name": null
+   },
+   "vendor/fork@1": {
+    "type": "directory",
+    "name": null
+   },
+   "vendor/fork@old": {
+    "type": "directory",
+    "name": null
+   },
+   "vendor/fork@npm:other": {
+    "type": "directory",
+    "name": null
+   },
+   "vendor/fork@npm:lodash@1": {
+    "type": "directory",
+    "name": null
+   },
+   "vendor/fork#v1": {
+    "type": "git",
+    "name": null
+   },
+   "vendor/fork#semver:^1": {
+    "type": "git",
+    "name": null
+   },
+   "user/repo": {
+    "type": "git",
+    "name": null
+   },
+   "user/repo@1": {
+    "type": "directory",
+    "name": null
+   },
+   "user/repo@old": {
+    "type": "directory",
+    "name": null
+   },
+   "user/repo@npm:other": {
+    "type": "directory",
+    "name": null
+   },
+   "user/repo@npm:lodash@1": {
+    "type": "directory",
+    "name": null
+   },
+   "user/repo#v1": {
+    "type": "git",
+    "name": null
+   },
+   "user/repo#semver:^1": {
+    "type": "git",
+    "name": null
+   },
+   "github:user/repo": {
+    "type": "git",
+    "name": null
+   },
+   "github:user/repo@1": {
+    "type": "git",
+    "name": null
+   },
+   "github:user/repo@old": {
+    "type": "git",
+    "name": null
+   },
+   "github:user/repo@npm:other": {
+    "type": "git",
+    "name": null
+   },
+   "github:user/repo@npm:lodash@1": {
+    "type": "git",
+    "name": null
+   },
+   "github:user/repo#v1": {
+    "type": "git",
+    "name": null
+   },
+   "github:user/repo#semver:^1": {
+    "type": "git",
+    "name": null
+   },
+   "gitlab:u/r": {
+    "type": "git",
+    "name": null
+   },
+   "gitlab:u/r@1": {
+    "type": "git",
+    "name": null
+   },
+   "gitlab:u/r@old": {
+    "type": "git",
+    "name": null
+   },
+   "gitlab:u/r@npm:other": {
+    "type": "git",
+    "name": null
+   },
+   "gitlab:u/r@npm:lodash@1": {
+    "type": "git",
+    "name": null
+   },
+   "gitlab:u/r#v1": {
+    "type": "git",
+    "name": null
+   },
+   "gitlab:u/r#semver:^1": {
+    "type": "git",
+    "name": null
+   },
+   "bitbucket:u/r": {
+    "type": "git",
+    "name": null
+   },
+   "bitbucket:u/r@1": {
+    "type": "git",
+    "name": null
+   },
+   "bitbucket:u/r@old": {
+    "type": "git",
+    "name": null
+   },
+   "bitbucket:u/r@npm:other": {
+    "type": "git",
+    "name": null
+   },
+   "bitbucket:u/r@npm:lodash@1": {
+    "type": "git",
+    "name": null
+   },
+   "bitbucket:u/r#v1": {
+    "type": "git",
+    "name": null
+   },
+   "bitbucket:u/r#semver:^1": {
+    "type": "git",
+    "name": null
+   },
+   "gist:abc": {
+    "type": "git",
+    "name": null
+   },
+   "gist:abc@1": {
+    "type": "git",
+    "name": null
+   },
+   "gist:abc@old": {
+    "type": "git",
+    "name": null
+   },
+   "gist:abc@npm:other": {
+    "type": "git",
+    "name": null
+   },
+   "gist:abc@npm:lodash@1": {
+    "type": "git",
+    "name": null
+   },
+   "gist:abc#v1": {
+    "type": "git",
+    "name": null
+   },
+   "gist:abc#semver:^1": {
+    "type": "git",
+    "name": null
+   },
+   "git:fork": {
+    "type": "git",
+    "name": null
+   },
+   "git:fork@1": {
+    "type": "git",
+    "name": null
+   },
+   "git:fork@old": {
+    "type": "git",
+    "name": null
+   },
+   "git:fork@npm:other": {
+    "type": "git",
+    "name": null
+   },
+   "git:fork@npm:lodash@1": {
+    "type": "git",
+    "name": null
+   },
+   "git:fork#v1": {
+    "type": "git",
+    "name": null
+   },
+   "git:fork#semver:^1": {
+    "type": "git",
+    "name": null
+   },
+   "git://h.org/r.git": {
+    "type": "git",
+    "name": null
+   },
+   "git://h.org/r.git@1": {
+    "type": "git",
+    "name": null
+   },
+   "git://h.org/r.git@old": {
+    "type": "git",
+    "name": null
+   },
+   "git://h.org/r.git@npm:other": {
+    "type": "git",
+    "name": null
+   },
+   "git://h.org/r.git@npm:lodash@1": {
+    "type": "git",
+    "name": null
+   },
+   "git://h.org/r.git#v1": {
+    "type": "git",
+    "name": null
+   },
+   "git://h.org/r.git#semver:^1": {
+    "type": "git",
+    "name": null
+   },
+   "git+ssh://git@h.org/r.git": {
+    "type": "git",
+    "name": null
+   },
+   "git+ssh://git@h.org/r.git@1": {
+    "type": "git",
+    "name": null
+   },
+   "git+ssh://git@h.org/r.git@old": {
+    "type": "git",
+    "name": null
+   },
+   "git+ssh://git@h.org/r.git@npm:other": {
+    "type": "git",
+    "name": null
+   },
+   "git+ssh://git@h.org/r.git@npm:lodash@1": {
+    "type": "git",
+    "name": null
+   },
+   "git+ssh://git@h.org/r.git#v1": {
+    "type": "git",
+    "name": null
+   },
+   "git+ssh://git@h.org/r.git#semver:^1": {
+    "type": "git",
+    "name": null
+   },
+   "git+https://h.org/r.git": {
+    "type": "git",
+    "name": null
+   },
+   "git+https://h.org/r.git@1": {
+    "type": "git",
+    "name": null
+   },
+   "git+https://h.org/r.git@old": {
+    "type": "git",
+    "name": null
+   },
+   "git+https://h.org/r.git@npm:other": {
+    "type": "git",
+    "name": null
+   },
+   "git+https://h.org/r.git@npm:lodash@1": {
+    "type": "git",
+    "name": null
+   },
+   "git+https://h.org/r.git#v1": {
+    "type": "git",
+    "name": null
+   },
+   "git+https://h.org/r.git#semver:^1": {
+    "type": "git",
+    "name": null
+   },
+   "git@github.com:org/fork.git": {
+    "type": "git",
+    "name": null
+   },
+   "git@github.com:org/fork.git@1": {
+    "type": "git",
+    "name": null
+   },
+   "git@github.com:org/fork.git@old": {
+    "type": "git",
+    "name": null
+   },
+   "git@github.com:org/fork.git@npm:other": {
+    "type": "git",
+    "name": null
+   },
+   "git@github.com:org/fork.git@npm:lodash@1": {
+    "type": "git",
+    "name": null
+   },
+   "git@github.com:org/fork.git#v1": {
+    "type": "git",
+    "name": null
+   },
+   "git@github.com:org/fork.git#semver:^1": {
+    "type": "git",
+    "name": null
+   },
+   "https://e.org/fork.tgz": {
+    "type": "remote",
+    "name": null
+   },
+   "https://e.org/fork.tgz@1": {
+    "type": "remote",
+    "name": null
+   },
+   "https://e.org/fork.tgz@old": {
+    "type": "remote",
+    "name": null
+   },
+   "https://e.org/fork.tgz@npm:other": {
+    "type": "remote",
+    "name": null
+   },
+   "https://e.org/fork.tgz@npm:lodash@1": {
+    "type": "remote",
+    "name": null
+   },
+   "https://e.org/fork.tgz#v1": {
+    "type": "remote",
+    "name": null
+   },
+   "https://e.org/fork.tgz#semver:^1": {
+    "type": "remote",
+    "name": null
+   },
+   "http://e.org/x": {
+    "type": "remote",
+    "name": null
+   },
+   "http://e.org/x@1": {
+    "type": "remote",
+    "name": null
+   },
+   "http://e.org/x@old": {
+    "type": "remote",
+    "name": null
+   },
+   "http://e.org/x@npm:other": {
+    "type": "remote",
+    "name": null
+   },
+   "http://e.org/x@npm:lodash@1": {
+    "type": "remote",
+    "name": null
+   },
+   "http://e.org/x#v1": {
+    "type": "remote",
+    "name": null
+   },
+   "http://e.org/x#semver:^1": {
+    "type": "remote",
+    "name": null
+   },
+   "file:fork": {
+    "type": "directory",
+    "name": null
+   },
+   "file:fork@1": {
+    "type": "directory",
+    "name": null
+   },
+   "file:fork@old": {
+    "type": "directory",
+    "name": null
+   },
+   "file:fork@npm:other": {
+    "type": "directory",
+    "name": null
+   },
+   "file:fork@npm:lodash@1": {
+    "type": "directory",
+    "name": null
+   },
+   "file:fork#v1": {
+    "type": "directory",
+    "name": null
+   },
+   "file:fork#semver:^1": {
+    "type": "directory",
+    "name": null
+   },
+   "file:../fork.tgz": {
+    "type": "file",
+    "name": null
+   },
+   "file:../fork.tgz@1": {
+    "type": "directory",
+    "name": null
+   },
+   "file:../fork.tgz@old": {
+    "type": "directory",
+    "name": null
+   },
+   "file:../fork.tgz@npm:other": {
+    "type": "directory",
+    "name": null
+   },
+   "file:../fork.tgz@npm:lodash@1": {
+    "type": "directory",
+    "name": null
+   },
+   "file:../fork.tgz#v1": {
+    "type": "directory",
+    "name": null
+   },
+   "file:../fork.tgz#semver:^1": {
+    "type": "directory",
+    "name": null
+   },
+   "link:fork": null,
+   "link:fork@1": null,
+   "link:fork@old": null,
+   "link:fork@npm:other": null,
+   "link:fork@npm:lodash@1": null,
+   "link:fork#v1": null,
+   "link:fork#semver:^1": null,
+   "ftp://e.org/f": null,
+   "ftp://e.org/f@1": null,
+   "ftp://e.org/f@old": null,
+   "ftp://e.org/f@npm:other": null,
+   "ftp://e.org/f@npm:lodash@1": null,
+   "ftp://e.org/f#v1": null,
+   "ftp://e.org/f#semver:^1": null,
+   "svn:x": null,
+   "svn:x@1": null,
+   "svn:x@old": null,
+   "svn:x@npm:other": null,
+   "svn:x@npm:lodash@1": null,
+   "svn:x#v1": null,
+   "svn:x#semver:^1": null,
+   "git+file:///w/r": {
+    "type": "git",
+    "name": null
+   },
+   "git+file:///w/r@1": {
+    "type": "git",
+    "name": null
+   },
+   "git+file:///w/r@old": {
+    "type": "git",
+    "name": null
+   },
+   "git+file:///w/r@npm:other": {
+    "type": "git",
+    "name": null
+   },
+   "git+file:///w/r@npm:lodash@1": {
+    "type": "git",
+    "name": null
+   },
+   "git+file:///w/r#v1": {
+    "type": "git",
+    "name": null
+   },
+   "git+file:///w/r#semver:^1": {
+    "type": "git",
+    "name": null
+   },
+   "legacy@npm:./fork": null,
+   "legacy@npm:../fork": null,
+   "legacy@npm:/abs/fork": null,
+   "legacy@npm:~/fork": null,
+   "legacy@npm:fork.tgz": null,
+   "legacy@npm:fork.TGZ": null,
+   "legacy@npm:fork.tar.gz": null,
+   "legacy@npm:fork.Tar.Gz": null,
+   "legacy@npm:fork.tar": null,
+   "legacy@npm:fork.tar.zst": {
+    "type": "alias",
+    "name": "legacy",
+    "sub": {
+     "type": "range",
+     "name": "fork.tar.zst"
+    }
+   },
+   "legacy@npm:fork.tzst": {
+    "type": "alias",
+    "name": "legacy",
+    "sub": {
+     "type": "range",
+     "name": "fork.tzst"
+    }
+   },
+   "legacy@npm:fork.TZST": {
+    "type": "alias",
+    "name": "legacy",
+    "sub": {
+     "type": "range",
+     "name": "fork.TZST"
+    }
+   },
+   "legacy@npm:vendor/fork": null,
+   "legacy@npm:user/repo": null,
+   "legacy@npm:github:user/repo": null,
+   "legacy@npm:gitlab:u/r": null,
+   "legacy@npm:bitbucket:u/r": null,
+   "legacy@npm:gist:abc": null,
+   "legacy@npm:git:fork": null,
+   "legacy@npm:git://h.org/r.git": null,
+   "legacy@npm:git+ssh://git@h.org/r.git": null,
+   "legacy@npm:git+https://h.org/r.git": null,
+   "legacy@npm:git@github.com:org/fork.git": null,
+   "legacy@npm:https://e.org/fork.tgz": null,
+   "legacy@npm:http://e.org/x": null,
+   "legacy@npm:file:fork": null,
+   "legacy@npm:file:../fork.tgz": null,
+   "legacy@npm:link:fork": null,
+   "legacy@npm:ftp://e.org/f": null,
+   "legacy@npm:svn:x": null,
+   "legacy@npm:git+file:///w/r": null
+  },
+  "main-0345867": {
+   "lodash": {
+    "type": "range",
+    "name": "lodash",
+    "fetchSpec": "*"
+   },
+   "lodash@1": {
+    "type": "range",
+    "name": "lodash",
+    "fetchSpec": "1"
+   },
+   "lodash@4.17.20": {
+    "type": "version",
+    "name": "lodash"
+   },
+   "lodash@^3": {
+    "type": "range",
+    "name": "lodash",
+    "fetchSpec": "^3"
+   },
+   "lodash@latest": {
+    "type": "tag",
+    "name": "lodash",
+    "fetchSpec": "latest"
+   },
+   "lodash@npm:lodash": {
+    "type": "alias",
+    "name": "lodash",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "lodash@npm:lodash@1": {
+    "type": "alias",
+    "name": "lodash",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "lodash@npm:@s/y@^3": {
+    "type": "alias",
+    "name": "lodash",
+    "sub": {
+     "type": "range",
+     "name": "@s/y"
+    }
+   },
+   "lodash@github:a/b": {
+    "type": "git",
+    "name": "lodash"
+   },
+   "lodash@a/b": {
+    "type": "git",
+    "name": "lodash"
+   },
+   "lodash@git+ssh://git@github.com/a/b.git": {
+    "type": "git",
+    "name": "lodash"
+   },
+   "lodash@file:../x": {
+    "type": "directory",
+    "name": "lodash"
+   },
+   "lodash@./x": {
+    "type": "directory",
+    "name": "lodash"
+   },
+   "lodash@https://e.org/x.tgz": {
+    "type": "remote",
+    "name": "lodash"
+   },
+   "lodash@x.tgz": {
+    "type": "file",
+    "name": "lodash"
+   },
+   "lodash@x.TAR": {
+    "type": "file",
+    "name": "lodash"
+   },
+   "lodash@x.tar.zst": {
+    "type": "file",
+    "name": "lodash"
+   },
+   "lodash@*": {
+    "type": "range",
+    "name": "lodash",
+    "fetchSpec": "*"
+   },
+   "lodash@.x": {
+    "type": "directory",
+    "name": "lodash"
+   },
+   "lodash@~/x": {
+    "type": "directory",
+    "name": "lodash"
+   },
+   "lodash@C:x": {
+    "type": "directory",
+    "name": "lodash"
+   },
+   "lodash@FILE:x": {
+    "type": "directory",
+    "name": "lodash"
+   },
+   "lodash@NPM:lodash": {
+    "type": "alias",
+    "name": "lodash",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "lodash@a\\b": null,
+   "lodash@git+ssh:x": {
+    "type": "git",
+    "name": "lodash"
+   },
+   "lodash@link:x": null,
+   "lodash@v1.0.0": {
+    "type": "version",
+    "name": "lodash"
+   },
+   "lodash@>=1 <2": {
+    "type": "range",
+    "name": "lodash",
+    "fetchSpec": ">=1 <2"
+   },
+   "lodash@LATEST": {
+    "type": "tag",
+    "name": "lodash",
+    "fetchSpec": "LATEST"
+   },
+   "lodash@Latest": {
+    "type": "tag",
+    "name": "lodash",
+    "fetchSpec": "Latest"
+   },
+   "lodash@ latest": {
+    "type": "tag",
+    "name": "lodash",
+    "fetchSpec": "latest"
+   },
+   "lodash@latest ": {
+    "type": "tag",
+    "name": "lodash",
+    "fetchSpec": "latest"
+   },
+   "lodash@next": {
+    "type": "tag",
+    "name": "lodash",
+    "fetchSpec": "next"
+   },
+   "lodash@": {
+    "type": "range",
+    "name": "lodash",
+    "fetchSpec": "*"
+   },
+   "Lodash": {
+    "type": "range",
+    "name": "Lodash",
+    "fetchSpec": "*"
+   },
+   "Lodash@1": {
+    "type": "range",
+    "name": "Lodash",
+    "fetchSpec": "1"
+   },
+   "Lodash@4.17.20": {
+    "type": "version",
+    "name": "Lodash"
+   },
+   "Lodash@^3": {
+    "type": "range",
+    "name": "Lodash",
+    "fetchSpec": "^3"
+   },
+   "Lodash@latest": {
+    "type": "tag",
+    "name": "Lodash",
+    "fetchSpec": "latest"
+   },
+   "Lodash@npm:lodash": {
+    "type": "alias",
+    "name": "Lodash",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "Lodash@npm:lodash@1": {
+    "type": "alias",
+    "name": "Lodash",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "Lodash@npm:@s/y@^3": {
+    "type": "alias",
+    "name": "Lodash",
+    "sub": {
+     "type": "range",
+     "name": "@s/y"
+    }
+   },
+   "Lodash@github:a/b": {
+    "type": "git",
+    "name": "Lodash"
+   },
+   "Lodash@a/b": {
+    "type": "git",
+    "name": "Lodash"
+   },
+   "Lodash@git+ssh://git@github.com/a/b.git": {
+    "type": "git",
+    "name": "Lodash"
+   },
+   "Lodash@file:../x": {
+    "type": "directory",
+    "name": "Lodash"
+   },
+   "Lodash@./x": {
+    "type": "directory",
+    "name": "Lodash"
+   },
+   "Lodash@https://e.org/x.tgz": {
+    "type": "remote",
+    "name": "Lodash"
+   },
+   "Lodash@x.tgz": {
+    "type": "file",
+    "name": "Lodash"
+   },
+   "Lodash@x.TAR": {
+    "type": "file",
+    "name": "Lodash"
+   },
+   "Lodash@x.tar.zst": {
+    "type": "file",
+    "name": "Lodash"
+   },
+   "Lodash@*": {
+    "type": "range",
+    "name": "Lodash",
+    "fetchSpec": "*"
+   },
+   "Lodash@.x": {
+    "type": "directory",
+    "name": "Lodash"
+   },
+   "Lodash@~/x": {
+    "type": "directory",
+    "name": "Lodash"
+   },
+   "Lodash@C:x": {
+    "type": "directory",
+    "name": "Lodash"
+   },
+   "Lodash@FILE:x": {
+    "type": "directory",
+    "name": "Lodash"
+   },
+   "Lodash@NPM:lodash": {
+    "type": "alias",
+    "name": "Lodash",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "Lodash@a\\b": null,
+   "Lodash@git+ssh:x": {
+    "type": "git",
+    "name": "Lodash"
+   },
+   "Lodash@link:x": null,
+   "Lodash@v1.0.0": {
+    "type": "version",
+    "name": "Lodash"
+   },
+   "Lodash@>=1 <2": {
+    "type": "range",
+    "name": "Lodash",
+    "fetchSpec": ">=1 <2"
+   },
+   "Lodash@LATEST": {
+    "type": "tag",
+    "name": "Lodash",
+    "fetchSpec": "LATEST"
+   },
+   "Lodash@Latest": {
+    "type": "tag",
+    "name": "Lodash",
+    "fetchSpec": "Latest"
+   },
+   "Lodash@ latest": {
+    "type": "tag",
+    "name": "Lodash",
+    "fetchSpec": "latest"
+   },
+   "Lodash@latest ": {
+    "type": "tag",
+    "name": "Lodash",
+    "fetchSpec": "latest"
+   },
+   "Lodash@next": {
+    "type": "tag",
+    "name": "Lodash",
+    "fetchSpec": "next"
+   },
+   "Lodash@": {
+    "type": "range",
+    "name": "Lodash",
+    "fetchSpec": "*"
+   },
+   "@s/x": {
+    "type": "range",
+    "name": "@s/x",
+    "fetchSpec": "*"
+   },
+   "@s/x@1": {
+    "type": "range",
+    "name": "@s/x",
+    "fetchSpec": "1"
+   },
+   "@s/x@4.17.20": {
+    "type": "version",
+    "name": "@s/x"
+   },
+   "@s/x@^3": {
+    "type": "range",
+    "name": "@s/x",
+    "fetchSpec": "^3"
+   },
+   "@s/x@latest": {
+    "type": "tag",
+    "name": "@s/x",
+    "fetchSpec": "latest"
+   },
+   "@s/x@npm:lodash": {
+    "type": "alias",
+    "name": "@s/x",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "@s/x@npm:lodash@1": {
+    "type": "alias",
+    "name": "@s/x",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "@s/x@npm:@s/y@^3": {
+    "type": "alias",
+    "name": "@s/x",
+    "sub": {
+     "type": "range",
+     "name": "@s/y"
+    }
+   },
+   "@s/x@github:a/b": {
+    "type": "git",
+    "name": "@s/x"
+   },
+   "@s/x@a/b": {
+    "type": "git",
+    "name": "@s/x"
+   },
+   "@s/x@git+ssh://git@github.com/a/b.git": {
+    "type": "git",
+    "name": "@s/x"
+   },
+   "@s/x@file:../x": {
+    "type": "directory",
+    "name": "@s/x"
+   },
+   "@s/x@./x": {
+    "type": "directory",
+    "name": "@s/x"
+   },
+   "@s/x@https://e.org/x.tgz": {
+    "type": "remote",
+    "name": "@s/x"
+   },
+   "@s/x@x.tgz": {
+    "type": "file",
+    "name": "@s/x"
+   },
+   "@s/x@x.TAR": {
+    "type": "file",
+    "name": "@s/x"
+   },
+   "@s/x@x.tar.zst": {
+    "type": "file",
+    "name": "@s/x"
+   },
+   "@s/x@*": {
+    "type": "range",
+    "name": "@s/x",
+    "fetchSpec": "*"
+   },
+   "@s/x@.x": {
+    "type": "directory",
+    "name": "@s/x"
+   },
+   "@s/x@~/x": {
+    "type": "directory",
+    "name": "@s/x"
+   },
+   "@s/x@C:x": {
+    "type": "directory",
+    "name": "@s/x"
+   },
+   "@s/x@FILE:x": {
+    "type": "directory",
+    "name": "@s/x"
+   },
+   "@s/x@NPM:lodash": {
+    "type": "alias",
+    "name": "@s/x",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "@s/x@a\\b": null,
+   "@s/x@git+ssh:x": {
+    "type": "git",
+    "name": "@s/x"
+   },
+   "@s/x@link:x": null,
+   "@s/x@v1.0.0": {
+    "type": "version",
+    "name": "@s/x"
+   },
+   "@s/x@>=1 <2": {
+    "type": "range",
+    "name": "@s/x",
+    "fetchSpec": ">=1 <2"
+   },
+   "@s/x@LATEST": {
+    "type": "tag",
+    "name": "@s/x",
+    "fetchSpec": "LATEST"
+   },
+   "@s/x@Latest": {
+    "type": "tag",
+    "name": "@s/x",
+    "fetchSpec": "Latest"
+   },
+   "@s/x@ latest": {
+    "type": "tag",
+    "name": "@s/x",
+    "fetchSpec": "latest"
+   },
+   "@s/x@latest ": {
+    "type": "tag",
+    "name": "@s/x",
+    "fetchSpec": "latest"
+   },
+   "@s/x@next": {
+    "type": "tag",
+    "name": "@s/x",
+    "fetchSpec": "next"
+   },
+   "@s/x@": {
+    "type": "range",
+    "name": "@s/x",
+    "fetchSpec": "*"
+   },
+   "legacy": {
+    "type": "range",
+    "name": "legacy",
+    "fetchSpec": "*"
+   },
+   "legacy@1": {
+    "type": "range",
+    "name": "legacy",
+    "fetchSpec": "1"
+   },
+   "legacy@4.17.20": {
+    "type": "version",
+    "name": "legacy"
+   },
+   "legacy@^3": {
+    "type": "range",
+    "name": "legacy",
+    "fetchSpec": "^3"
+   },
+   "legacy@latest": {
+    "type": "tag",
+    "name": "legacy",
+    "fetchSpec": "latest"
+   },
+   "legacy@npm:lodash": {
+    "type": "alias",
+    "name": "legacy",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "legacy@npm:lodash@1": {
+    "type": "alias",
+    "name": "legacy",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "legacy@npm:@s/y@^3": {
+    "type": "alias",
+    "name": "legacy",
+    "sub": {
+     "type": "range",
+     "name": "@s/y"
+    }
+   },
+   "legacy@github:a/b": {
+    "type": "git",
+    "name": "legacy"
+   },
+   "legacy@a/b": {
+    "type": "git",
+    "name": "legacy"
+   },
+   "legacy@git+ssh://git@github.com/a/b.git": {
+    "type": "git",
+    "name": "legacy"
+   },
+   "legacy@file:../x": {
+    "type": "directory",
+    "name": "legacy"
+   },
+   "legacy@./x": {
+    "type": "directory",
+    "name": "legacy"
+   },
+   "legacy@https://e.org/x.tgz": {
+    "type": "remote",
+    "name": "legacy"
+   },
+   "legacy@x.tgz": {
+    "type": "file",
+    "name": "legacy"
+   },
+   "legacy@x.TAR": {
+    "type": "file",
+    "name": "legacy"
+   },
+   "legacy@x.tar.zst": {
+    "type": "file",
+    "name": "legacy"
+   },
+   "legacy@*": {
+    "type": "range",
+    "name": "legacy",
+    "fetchSpec": "*"
+   },
+   "legacy@.x": {
+    "type": "directory",
+    "name": "legacy"
+   },
+   "legacy@~/x": {
+    "type": "directory",
+    "name": "legacy"
+   },
+   "legacy@C:x": {
+    "type": "directory",
+    "name": "legacy"
+   },
+   "legacy@FILE:x": {
+    "type": "directory",
+    "name": "legacy"
+   },
+   "legacy@NPM:lodash": {
+    "type": "alias",
+    "name": "legacy",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "legacy@a\\b": null,
+   "legacy@git+ssh:x": {
+    "type": "git",
+    "name": "legacy"
+   },
+   "legacy@link:x": null,
+   "legacy@v1.0.0": {
+    "type": "version",
+    "name": "legacy"
+   },
+   "legacy@>=1 <2": {
+    "type": "range",
+    "name": "legacy",
+    "fetchSpec": ">=1 <2"
+   },
+   "legacy@LATEST": {
+    "type": "tag",
+    "name": "legacy",
+    "fetchSpec": "LATEST"
+   },
+   "legacy@Latest": {
+    "type": "tag",
+    "name": "legacy",
+    "fetchSpec": "Latest"
+   },
+   "legacy@ latest": {
+    "type": "tag",
+    "name": "legacy",
+    "fetchSpec": "latest"
+   },
+   "legacy@latest ": {
+    "type": "tag",
+    "name": "legacy",
+    "fetchSpec": "latest"
+   },
+   "legacy@next": {
+    "type": "tag",
+    "name": "legacy",
+    "fetchSpec": "next"
+   },
+   "legacy@": {
+    "type": "range",
+    "name": "legacy",
+    "fetchSpec": "*"
+   },
+   "fork": {
+    "type": "range",
+    "name": "fork",
+    "fetchSpec": "*"
+   },
+   "fork@1": {
+    "type": "range",
+    "name": "fork",
+    "fetchSpec": "1"
+   },
+   "fork@4.17.20": {
+    "type": "version",
+    "name": "fork"
+   },
+   "fork@^3": {
+    "type": "range",
+    "name": "fork",
+    "fetchSpec": "^3"
+   },
+   "fork@latest": {
+    "type": "tag",
+    "name": "fork",
+    "fetchSpec": "latest"
+   },
+   "fork@npm:lodash": {
+    "type": "alias",
+    "name": "fork",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "fork@npm:lodash@1": {
+    "type": "alias",
+    "name": "fork",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "fork@npm:@s/y@^3": {
+    "type": "alias",
+    "name": "fork",
+    "sub": {
+     "type": "range",
+     "name": "@s/y"
+    }
+   },
+   "fork@github:a/b": {
+    "type": "git",
+    "name": "fork"
+   },
+   "fork@a/b": {
+    "type": "git",
+    "name": "fork"
+   },
+   "fork@git+ssh://git@github.com/a/b.git": {
+    "type": "git",
+    "name": "fork"
+   },
+   "fork@file:../x": {
+    "type": "directory",
+    "name": "fork"
+   },
+   "fork@./x": {
+    "type": "directory",
+    "name": "fork"
+   },
+   "fork@https://e.org/x.tgz": {
+    "type": "remote",
+    "name": "fork"
+   },
+   "fork@x.tgz": {
+    "type": "file",
+    "name": "fork"
+   },
+   "fork@x.TAR": {
+    "type": "file",
+    "name": "fork"
+   },
+   "fork@x.tar.zst": {
+    "type": "file",
+    "name": "fork"
+   },
+   "fork@*": {
+    "type": "range",
+    "name": "fork",
+    "fetchSpec": "*"
+   },
+   "fork@.x": {
+    "type": "directory",
+    "name": "fork"
+   },
+   "fork@~/x": {
+    "type": "directory",
+    "name": "fork"
+   },
+   "fork@C:x": {
+    "type": "directory",
+    "name": "fork"
+   },
+   "fork@FILE:x": {
+    "type": "directory",
+    "name": "fork"
+   },
+   "fork@NPM:lodash": {
+    "type": "alias",
+    "name": "fork",
+    "sub": {
+     "type": "range",
+     "name": "lodash"
+    }
+   },
+   "fork@a\\b": null,
+   "fork@git+ssh:x": {
+    "type": "git",
+    "name": "fork"
+   },
+   "fork@link:x": null,
+   "fork@v1.0.0": {
+    "type": "version",
+    "name": "fork"
+   },
+   "fork@>=1 <2": {
+    "type": "range",
+    "name": "fork",
+    "fetchSpec": ">=1 <2"
+   },
+   "fork@LATEST": {
+    "type": "tag",
+    "name": "fork",
+    "fetchSpec": "LATEST"
+   },
+   "fork@Latest": {
+    "type": "tag",
+    "name": "fork",
+    "fetchSpec": "Latest"
+   },
+   "fork@ latest": {
+    "type": "tag",
+    "name": "fork",
+    "fetchSpec": "latest"
+   },
+   "fork@latest ": {
+    "type": "tag",
+    "name": "fork",
+    "fetchSpec": "latest"
+   },
+   "fork@next": {
+    "type": "tag",
+    "name": "fork",
+    "fetchSpec": "next"
+   },
+   "fork@": {
+    "type": "range",
+    "name": "fork",
+    "fetchSpec": "*"
+   },
+   "./fork": {
+    "type": "directory",
+    "name": null
+   },
+   "./fork@1": {
+    "type": "directory",
+    "name": null
+   },
+   "./fork@old": {
+    "type": "directory",
+    "name": null
+   },
+   "./fork@npm:other": {
+    "type": "directory",
+    "name": null
+   },
+   "./fork@npm:lodash@1": {
+    "type": "directory",
+    "name": null
+   },
+   "./fork#v1": {
+    "type": "directory",
+    "name": null
+   },
+   "./fork#semver:^1": {
+    "type": "directory",
+    "name": null
+   },
+   "../fork": {
+    "type": "directory",
+    "name": null
+   },
+   "../fork@1": {
+    "type": "directory",
+    "name": null
+   },
+   "../fork@old": {
+    "type": "directory",
+    "name": null
+   },
+   "../fork@npm:other": {
+    "type": "directory",
+    "name": null
+   },
+   "../fork@npm:lodash@1": {
+    "type": "directory",
+    "name": null
+   },
+   "../fork#v1": {
+    "type": "directory",
+    "name": null
+   },
+   "../fork#semver:^1": {
+    "type": "directory",
+    "name": null
+   },
+   "/abs/fork": {
+    "type": "directory",
+    "name": null
+   },
+   "/abs/fork@1": {
+    "type": "directory",
+    "name": null
+   },
+   "/abs/fork@old": {
+    "type": "directory",
+    "name": null
+   },
+   "/abs/fork@npm:other": {
+    "type": "directory",
+    "name": null
+   },
+   "/abs/fork@npm:lodash@1": {
+    "type": "directory",
+    "name": null
+   },
+   "/abs/fork#v1": {
+    "type": "directory",
+    "name": null
+   },
+   "/abs/fork#semver:^1": {
+    "type": "directory",
+    "name": null
+   },
+   "~/fork": {
+    "type": "directory",
+    "name": null
+   },
+   "~/fork@1": {
+    "type": "directory",
+    "name": null
+   },
+   "~/fork@old": {
+    "type": "directory",
+    "name": null
+   },
+   "~/fork@npm:other": {
+    "type": "directory",
+    "name": null
+   },
+   "~/fork@npm:lodash@1": {
+    "type": "directory",
+    "name": null
+   },
+   "~/fork#v1": {
+    "type": "directory",
+    "name": null
+   },
+   "~/fork#semver:^1": {
+    "type": "directory",
+    "name": null
+   },
+   "fork.tgz": {
+    "type": "file",
+    "name": null
+   },
+   "fork.tgz@1": null,
+   "fork.tgz@old": null,
+   "fork.tgz@npm:other": null,
+   "fork.tgz@npm:lodash@1": null,
+   "fork.tgz#v1": null,
+   "fork.tgz#semver:^1": null,
+   "fork.TGZ": {
+    "type": "file",
+    "name": null
+   },
+   "fork.TGZ@1": null,
+   "fork.TGZ@old": null,
+   "fork.TGZ@npm:other": null,
+   "fork.TGZ@npm:lodash@1": null,
+   "fork.TGZ#v1": null,
+   "fork.TGZ#semver:^1": null,
+   "fork.tar.gz": {
+    "type": "file",
+    "name": null
+   },
+   "fork.tar.gz@1": null,
+   "fork.tar.gz@old": null,
+   "fork.tar.gz@npm:other": null,
+   "fork.tar.gz@npm:lodash@1": null,
+   "fork.tar.gz#v1": null,
+   "fork.tar.gz#semver:^1": null,
+   "fork.Tar.Gz": {
+    "type": "file",
+    "name": null
+   },
+   "fork.Tar.Gz@1": null,
+   "fork.Tar.Gz@old": null,
+   "fork.Tar.Gz@npm:other": null,
+   "fork.Tar.Gz@npm:lodash@1": null,
+   "fork.Tar.Gz#v1": null,
+   "fork.Tar.Gz#semver:^1": null,
+   "fork.tar": {
+    "type": "file",
+    "name": null
+   },
+   "fork.tar@1": null,
+   "fork.tar@old": null,
+   "fork.tar@npm:other": null,
+   "fork.tar@npm:lodash@1": null,
+   "fork.tar#v1": null,
+   "fork.tar#semver:^1": null,
+   "fork.tar.zst": {
+    "type": "file",
+    "name": null
+   },
+   "fork.tar.zst@1": null,
+   "fork.tar.zst@old": null,
+   "fork.tar.zst@npm:other": null,
+   "fork.tar.zst@npm:lodash@1": null,
+   "fork.tar.zst#v1": null,
+   "fork.tar.zst#semver:^1": null,
+   "fork.tzst": {
+    "type": "file",
+    "name": null
+   },
+   "fork.tzst@1": null,
+   "fork.tzst@old": null,
+   "fork.tzst@npm:other": null,
+   "fork.tzst@npm:lodash@1": null,
+   "fork.tzst#v1": null,
+   "fork.tzst#semver:^1": null,
+   "fork.TZST": {
+    "type": "file",
+    "name": null
+   },
+   "fork.TZST@1": null,
+   "fork.TZST@old": null,
+   "fork.TZST@npm:other": null,
+   "fork.TZST@npm:lodash@1": null,
+   "fork.TZST#v1": null,
+   "fork.TZST#semver:^1": null,
+   "vendor/fork": {
+    "type": "git",
+    "name": null
+   },
+   "vendor/fork@1": {
+    "type": "directory",
+    "name": null
+   },
+   "vendor/fork@old": {
+    "type": "directory",
+    "name": null
+   },
+   "vendor/fork@npm:other": {
+    "type": "directory",
+    "name": null
+   },
+   "vendor/fork@npm:lodash@1": {
+    "type": "directory",
+    "name": null
+   },
+   "vendor/fork#v1": {
+    "type": "git",
+    "name": null
+   },
+   "vendor/fork#semver:^1": {
+    "type": "git",
+    "name": null
+   },
+   "user/repo": {
+    "type": "git",
+    "name": null
+   },
+   "user/repo@1": {
+    "type": "directory",
+    "name": null
+   },
+   "user/repo@old": {
+    "type": "directory",
+    "name": null
+   },
+   "user/repo@npm:other": {
+    "type": "directory",
+    "name": null
+   },
+   "user/repo@npm:lodash@1": {
+    "type": "directory",
+    "name": null
+   },
+   "user/repo#v1": {
+    "type": "git",
+    "name": null
+   },
+   "user/repo#semver:^1": {
+    "type": "git",
+    "name": null
+   },
+   "github:user/repo": {
+    "type": "git",
+    "name": null
+   },
+   "github:user/repo@1": {
+    "type": "git",
+    "name": null
+   },
+   "github:user/repo@old": {
+    "type": "git",
+    "name": null
+   },
+   "github:user/repo@npm:other": {
+    "type": "git",
+    "name": null
+   },
+   "github:user/repo@npm:lodash@1": {
+    "type": "git",
+    "name": null
+   },
+   "github:user/repo#v1": {
+    "type": "git",
+    "name": null
+   },
+   "github:user/repo#semver:^1": {
+    "type": "git",
+    "name": null
+   },
+   "gitlab:u/r": {
+    "type": "git",
+    "name": null
+   },
+   "gitlab:u/r@1": {
+    "type": "git",
+    "name": null
+   },
+   "gitlab:u/r@old": {
+    "type": "git",
+    "name": null
+   },
+   "gitlab:u/r@npm:other": {
+    "type": "git",
+    "name": null
+   },
+   "gitlab:u/r@npm:lodash@1": {
+    "type": "git",
+    "name": null
+   },
+   "gitlab:u/r#v1": {
+    "type": "git",
+    "name": null
+   },
+   "gitlab:u/r#semver:^1": {
+    "type": "git",
+    "name": null
+   },
+   "bitbucket:u/r": {
+    "type": "git",
+    "name": null
+   },
+   "bitbucket:u/r@1": {
+    "type": "git",
+    "name": null
+   },
+   "bitbucket:u/r@old": {
+    "type": "git",
+    "name": null
+   },
+   "bitbucket:u/r@npm:other": {
+    "type": "git",
+    "name": null
+   },
+   "bitbucket:u/r@npm:lodash@1": {
+    "type": "git",
+    "name": null
+   },
+   "bitbucket:u/r#v1": {
+    "type": "git",
+    "name": null
+   },
+   "bitbucket:u/r#semver:^1": {
+    "type": "git",
+    "name": null
+   },
+   "gist:abc": {
+    "type": "git",
+    "name": null
+   },
+   "gist:abc@1": {
+    "type": "git",
+    "name": null
+   },
+   "gist:abc@old": {
+    "type": "git",
+    "name": null
+   },
+   "gist:abc@npm:other": {
+    "type": "git",
+    "name": null
+   },
+   "gist:abc@npm:lodash@1": {
+    "type": "git",
+    "name": null
+   },
+   "gist:abc#v1": {
+    "type": "git",
+    "name": null
+   },
+   "gist:abc#semver:^1": {
+    "type": "git",
+    "name": null
+   },
+   "git:fork": {
+    "type": "git",
+    "name": null
+   },
+   "git:fork@1": {
+    "type": "git",
+    "name": null
+   },
+   "git:fork@old": {
+    "type": "git",
+    "name": null
+   },
+   "git:fork@npm:other": {
+    "type": "git",
+    "name": null
+   },
+   "git:fork@npm:lodash@1": {
+    "type": "git",
+    "name": null
+   },
+   "git:fork#v1": {
+    "type": "git",
+    "name": null
+   },
+   "git:fork#semver:^1": {
+    "type": "git",
+    "name": null
+   },
+   "git://h.org/r.git": {
+    "type": "git",
+    "name": null
+   },
+   "git://h.org/r.git@1": {
+    "type": "git",
+    "name": null
+   },
+   "git://h.org/r.git@old": {
+    "type": "git",
+    "name": null
+   },
+   "git://h.org/r.git@npm:other": {
+    "type": "git",
+    "name": null
+   },
+   "git://h.org/r.git@npm:lodash@1": {
+    "type": "git",
+    "name": null
+   },
+   "git://h.org/r.git#v1": {
+    "type": "git",
+    "name": null
+   },
+   "git://h.org/r.git#semver:^1": {
+    "type": "git",
+    "name": null
+   },
+   "git+ssh://git@h.org/r.git": {
+    "type": "git",
+    "name": null
+   },
+   "git+ssh://git@h.org/r.git@1": {
+    "type": "git",
+    "name": null
+   },
+   "git+ssh://git@h.org/r.git@old": {
+    "type": "git",
+    "name": null
+   },
+   "git+ssh://git@h.org/r.git@npm:other": {
+    "type": "git",
+    "name": null
+   },
+   "git+ssh://git@h.org/r.git@npm:lodash@1": {
+    "type": "git",
+    "name": null
+   },
+   "git+ssh://git@h.org/r.git#v1": {
+    "type": "git",
+    "name": null
+   },
+   "git+ssh://git@h.org/r.git#semver:^1": {
+    "type": "git",
+    "name": null
+   },
+   "git+https://h.org/r.git": {
+    "type": "git",
+    "name": null
+   },
+   "git+https://h.org/r.git@1": {
+    "type": "git",
+    "name": null
+   },
+   "git+https://h.org/r.git@old": {
+    "type": "git",
+    "name": null
+   },
+   "git+https://h.org/r.git@npm:other": {
+    "type": "git",
+    "name": null
+   },
+   "git+https://h.org/r.git@npm:lodash@1": {
+    "type": "git",
+    "name": null
+   },
+   "git+https://h.org/r.git#v1": {
+    "type": "git",
+    "name": null
+   },
+   "git+https://h.org/r.git#semver:^1": {
+    "type": "git",
+    "name": null
+   },
+   "git@github.com:org/fork.git": {
+    "type": "git",
+    "name": null
+   },
+   "git@github.com:org/fork.git@1": {
+    "type": "git",
+    "name": null
+   },
+   "git@github.com:org/fork.git@old": {
+    "type": "git",
+    "name": null
+   },
+   "git@github.com:org/fork.git@npm:other": {
+    "type": "git",
+    "name": null
+   },
+   "git@github.com:org/fork.git@npm:lodash@1": {
+    "type": "git",
+    "name": null
+   },
+   "git@github.com:org/fork.git#v1": {
+    "type": "git",
+    "name": null
+   },
+   "git@github.com:org/fork.git#semver:^1": {
+    "type": "git",
+    "name": null
+   },
+   "https://e.org/fork.tgz": {
+    "type": "remote",
+    "name": null
+   },
+   "https://e.org/fork.tgz@1": {
+    "type": "remote",
+    "name": null
+   },
+   "https://e.org/fork.tgz@old": {
+    "type": "remote",
+    "name": null
+   },
+   "https://e.org/fork.tgz@npm:other": {
+    "type": "remote",
+    "name": null
+   },
+   "https://e.org/fork.tgz@npm:lodash@1": {
+    "type": "remote",
+    "name": null
+   },
+   "https://e.org/fork.tgz#v1": {
+    "type": "remote",
+    "name": null
+   },
+   "https://e.org/fork.tgz#semver:^1": {
+    "type": "remote",
+    "name": null
+   },
+   "http://e.org/x": {
+    "type": "remote",
+    "name": null
+   },
+   "http://e.org/x@1": {
+    "type": "remote",
+    "name": null
+   },
+   "http://e.org/x@old": {
+    "type": "remote",
+    "name": null
+   },
+   "http://e.org/x@npm:other": {
+    "type": "remote",
+    "name": null
+   },
+   "http://e.org/x@npm:lodash@1": {
+    "type": "remote",
+    "name": null
+   },
+   "http://e.org/x#v1": {
+    "type": "remote",
+    "name": null
+   },
+   "http://e.org/x#semver:^1": {
+    "type": "remote",
+    "name": null
+   },
+   "file:fork": {
+    "type": "directory",
+    "name": null
+   },
+   "file:fork@1": {
+    "type": "directory",
+    "name": null
+   },
+   "file:fork@old": {
+    "type": "directory",
+    "name": null
+   },
+   "file:fork@npm:other": {
+    "type": "directory",
+    "name": null
+   },
+   "file:fork@npm:lodash@1": {
+    "type": "directory",
+    "name": null
+   },
+   "file:fork#v1": {
+    "type": "directory",
+    "name": null
+   },
+   "file:fork#semver:^1": {
+    "type": "directory",
+    "name": null
+   },
+   "file:../fork.tgz": {
+    "type": "file",
+    "name": null
+   },
+   "file:../fork.tgz@1": {
+    "type": "directory",
+    "name": null
+   },
+   "file:../fork.tgz@old": {
+    "type": "directory",
+    "name": null
+   },
+   "file:../fork.tgz@npm:other": {
+    "type": "directory",
+    "name": null
+   },
+   "file:../fork.tgz@npm:lodash@1": {
+    "type": "directory",
+    "name": null
+   },
+   "file:../fork.tgz#v1": {
+    "type": "directory",
+    "name": null
+   },
+   "file:../fork.tgz#semver:^1": {
+    "type": "directory",
+    "name": null
+   },
+   "link:fork": null,
+   "link:fork@1": null,
+   "link:fork@old": null,
+   "link:fork@npm:other": null,
+   "link:fork@npm:lodash@1": null,
+   "link:fork#v1": null,
+   "link:fork#semver:^1": null,
+   "ftp://e.org/f": null,
+   "ftp://e.org/f@1": null,
+   "ftp://e.org/f@old": null,
+   "ftp://e.org/f@npm:other": null,
+   "ftp://e.org/f@npm:lodash@1": null,
+   "ftp://e.org/f#v1": null,
+   "ftp://e.org/f#semver:^1": null,
+   "svn:x": null,
+   "svn:x@1": null,
+   "svn:x@old": null,
+   "svn:x@npm:other": null,
+   "svn:x@npm:lodash@1": null,
+   "svn:x#v1": null,
+   "svn:x#semver:^1": null,
+   "git+file:///w/r": {
+    "type": "git",
+    "name": null
+   },
+   "git+file:///w/r@1": {
+    "type": "git",
+    "name": null
+   },
+   "git+file:///w/r@old": {
+    "type": "git",
+    "name": null
+   },
+   "git+file:///w/r@npm:other": {
+    "type": "git",
+    "name": null
+   },
+   "git+file:///w/r@npm:lodash@1": {
+    "type": "git",
+    "name": null
+   },
+   "git+file:///w/r#v1": {
+    "type": "git",
+    "name": null
+   },
+   "git+file:///w/r#semver:^1": {
+    "type": "git",
+    "name": null
+   },
+   "legacy@npm:./fork": null,
+   "legacy@npm:../fork": null,
+   "legacy@npm:/abs/fork": null,
+   "legacy@npm:~/fork": null,
+   "legacy@npm:fork.tgz": null,
+   "legacy@npm:fork.TGZ": null,
+   "legacy@npm:fork.tar.gz": null,
+   "legacy@npm:fork.Tar.Gz": null,
+   "legacy@npm:fork.tar": null,
+   "legacy@npm:fork.tar.zst": null,
+   "legacy@npm:fork.tzst": null,
+   "legacy@npm:fork.TZST": null,
+   "legacy@npm:vendor/fork": null,
+   "legacy@npm:user/repo": null,
+   "legacy@npm:github:user/repo": null,
+   "legacy@npm:gitlab:u/r": null,
+   "legacy@npm:bitbucket:u/r": null,
+   "legacy@npm:gist:abc": null,
+   "legacy@npm:git:fork": null,
+   "legacy@npm:git://h.org/r.git": null,
+   "legacy@npm:git+ssh://git@h.org/r.git": null,
+   "legacy@npm:git+https://h.org/r.git": null,
+   "legacy@npm:git@github.com:org/fork.git": null,
+   "legacy@npm:https://e.org/fork.tgz": null,
+   "legacy@npm:http://e.org/x": null,
+   "legacy@npm:file:fork": null,
+   "legacy@npm:file:../fork.tgz": null,
+   "legacy@npm:link:fork": null,
+   "legacy@npm:ftp://e.org/f": null,
+   "legacy@npm:svn:x": null,
+   "legacy@npm:git+file:///w/r": null
+  }
+ }
+}

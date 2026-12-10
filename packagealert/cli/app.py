@@ -1315,9 +1315,10 @@ def scan_project(
         raise typer.Exit(1)
     root = path.resolve()
     if requirements is not None:
-        # Resolve relative to the project root so that `-r requirements-lock.txt`
-        # works correctly when PATH is not the current working directory.
-        requirements = (root / requirements).resolve()
+        # Relative to the project root so that `-r requirements-lock.txt` works correctly
+        # when PATH is not the current working directory. Links are left as named: pip
+        # reads an include beside the file as it is named.
+        requirements = root / requirements
         if not requirements.exists():
             console.print(f"[red]Requirements file not found: {requirements}[/red]")
             raise typer.Exit(1)
@@ -1479,7 +1480,8 @@ async def _run_scan_project(
     from packagealert.storage.db import open_db
 
     if requirements is not None:
-        pinned, unpinned = collect_requirements_packages(requirements)
+        # Whoever installs from it may be uv, which decodes it otherwise.
+        pinned, unpinned = collect_requirements_packages(requirements, utf8=True)
         result = ProjectScan(
             sources=[f"pypi ({requirements.name})"],
             pinned=pinned,

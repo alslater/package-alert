@@ -53,6 +53,31 @@ def _normalise_version(version: str | None) -> str | None:
     return None
 
 
+
+# Composer's VersionParser::$modifierRegex, anchored at the end as parseStability() uses it.
+_STABILITY_RE = re.compile(
+    r"[._-]?(?:(stable|beta|b|rc|alpha|a|patch|pl|p)((?:[.-]?\d+)*+)?)?([.-]?dev)?(?:\+.*)?\Z"
+)
+
+
+def _is_stable(entry: dict[str, object]) -> bool:
+    """Whether Composer's VersionParser::parseStability() calls this p2 entry stable."""
+    version = entry.get("version_normalized")
+    if not isinstance(version, str) or not version:
+        version = entry.get("version")
+    if not isinstance(version, str):
+        return False
+    version = version.split("#", 1)[0].lower()
+    if version.startswith("dev-") or version.endswith("-dev"):
+        return False
+    match = _STABILITY_RE.search(version)
+    if match is None:
+        return True
+    if match.group(3):
+        return False
+    return match.group(1) in (None, "stable", "patch", "pl", "p")
+
+
 class PhpLanguage:
     name = "php"
     # Not annotated ClassVar: LanguageBase declares these as read-only
@@ -82,7 +107,9 @@ class PhpLanguage:
         for raw in parsed.packages:
             name, version = self.parse_package_spec(raw)
             if name:
-                specs.append(PackageSpec(name=name.lower(), version=version, ecosystem="Packagist"))
+                specs.append(PackageSpec(name=name.lower(), version=version, ecosystem="Packagist",
+                                         bare=parsed.installs_newest and version is None
+                                         and raw.strip().lower() == name.lower()))
         return ProcessInstall(
             manager="composer",
             packages=specs,
@@ -95,6 +122,7 @@ class PhpLanguage:
             # recognises (it returns None for anything but require/install/update/
             # upgrade), so this only needs to reflect what that parser already set.
             is_lockfile_install=parsed.is_lockfile_install,
+            installs_newest=parsed.installs_newest,
             should_gate=parsed.should_gate,
             # `composer -d`/`--working-dir`: the directory whose composer.json
             # and composer.lock the command actually uses.
@@ -459,12 +487,23 @@ class PhpLanguage:
         return f"https://repo.packagist.org/p2/{vendor}/{package}.json"
 
     def latest_version_parse(self, data: object, name: str) -> str | None:
-        # p2 endpoint lists versions newest-first; first entry is latest.
+        # The p2 endpoint lists tagged versions newest-first. composer require picks the
+        # newest STABLE one (minimum-stability defaults to stable), so pre-releases are
+        # skipped; Composer counts a patch release (-patch1, -pl1, -p1) as stable.
         if not isinstance(data, dict):
             return None
-        for versions in data.get("packages", {}).values():
-            if versions:
-                return versions[0].get("version") or None
+        packages = data.get("packages")
+        if not isinstance(packages, dict):
+            return None
+        for versions in packages.values():
+            if not isinstance(versions, list):
+                continue
+            for entry in versions:
+                if not isinstance(entry, dict):
+                    continue
+                version = entry.get("version")
+                if isinstance(version, str) and version and _is_stable(entry):
+                    return version
         return None
 
     def snapshot(self, install_root: Path) -> Snapshot:
