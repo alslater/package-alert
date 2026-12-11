@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import math
 import time
+from dataclasses import replace
 from pathlib import Path
 
 import aiosqlite
@@ -66,6 +67,11 @@ _TYPOSQUAT_ADOPTION_FLOOR = 0.25      # strongest available reduction (75% off)
 # marker (httpx2 vs httpx) — very likely a genuine successor release line. Only
 # ever reached in combination with adoption; a version suffix alone earns nothing.
 _TYPOSQUAT_AFFIX_ADOPTION_FLOOR = 0.05
+
+
+def _of(popularity: PackagePopularity) -> str:
+    """Name the release whose dependents a count holds, when it is not the release's own."""
+    return f" of {popularity.dependents_of}" if popularity.dependents_of else ""
 
 
 def _dedupe_signals_by_name(signals: list[RiskSignal]) -> list[RiskSignal]:
@@ -157,6 +163,11 @@ class RiskEngine:
         # One popularity lookup, shared by the typosquat reduction below and the
         # low_popularity signal.
         popularity = await self._resolve_popularity(event)
+        # What the name-based readings judge by: the package's adoption over its recent release
+        # lines, since deps.dev counts few dependents or none on a release published since it
+        # last counted. Heuristic damping keeps the release's own count, so a fresh release of an
+        # established package is not excused by its history.
+        name_popularity = await self._name_popularity(event, popularity, typo_result.closest_match is not None)
 
         if typo_result.is_typosquat and typo_result.closest_match:
             # Omit the distance when unknown rather than rendering "distance=None".
@@ -171,7 +182,7 @@ class RiskEngine:
             # real release line — on its own it is equally consistent with a
             # brand-new squat, so it must never reduce the score by itself.
             factor, note = self._typosquat_adoption_factor(
-                popularity, affix_variant=typo_result.affix_variant
+                name_popularity, affix_variant=typo_result.affix_variant
             )
             if factor < 1.0:
                 score = max(1, math.floor(score * factor))
@@ -183,7 +194,7 @@ class RiskEngine:
         pop_signal = await self._popularity_signal(
             event,
             has_typo_match=typo_result.closest_match is not None,
-            popularity=popularity,
+            popularity=name_popularity,
         )
         if pop_signal:
             signals.append(pop_signal)
@@ -254,7 +265,8 @@ class RiskEngine:
         because only the former is evidence of anything.
 
         Called once per analyze() and shared by the low_popularity signal and the
-        typosquat adoption reduction, so scoring costs one lookup per package.
+        typosquat adoption reduction, so it costs one lookup per package
+        (_name_popularity() adds more for a lookalike name with few dependents).
         """
         if not self._pop_client or not self._pop_cache:
             return PopularityFetchResult.FETCH_FAILED
@@ -286,6 +298,31 @@ class RiskEngine:
             # Genuine 404 — package not found on deps.dev
             return None
         return cached
+
+    async def _name_popularity(
+        self,
+        event: PackageEvent,
+        popularity: PackagePopularity | None | PopularityFetchResult,
+        has_typo_match: bool,
+    ) -> PackagePopularity | None | PopularityFetchResult:
+        """*popularity* as the name-based readings (the typosquat reduction, low_popularity)
+        judge it: with the dependents of its most-used recent release line when those are more
+        (PopularityClient.line_dependents). Asked only when the name resembles a known
+        package and the release's own count does not already earn the full reduction, so the
+        extra lookups are rare; any failure keeps *popularity*."""
+        if (not has_typo_match or not isinstance(popularity, PackagePopularity)
+                or popularity.dependent_count >= _TYPOSQUAT_TRUSTED_DEPENDENTS
+                or self._pop_client is None):
+            return popularity
+        try:
+            count, release = await self._pop_client.line_dependents(event.ecosystem, event.package_name)
+        except Exception:
+            log.debug("release line dependents lookup failed for %s/%s", event.ecosystem, event.package_name,
+                      exc_info=True)
+            return popularity
+        if not isinstance(count, int) or isinstance(count, bool) or count <= popularity.dependent_count:
+            return popularity
+        return replace(popularity, dependent_count=count, dependents_of=release)
 
     def _typosquat_adoption_factor(
         self,
@@ -334,7 +371,7 @@ class RiskEngine:
         factor = 1.0 - adoption * (1.0 - floor)
         note = (
             f"reduced for established adoption ({popularity.version_count} versions, "
-            f"{popularity.dependent_count} dependents)"
+            f"{popularity.dependent_count} dependents{_of(popularity)})"
         )
         return factor, note
 
@@ -367,7 +404,7 @@ class RiskEngine:
                 score=15,
                 reason=(
                     f"Package has low adoption ({cached.version_count} versions, "
-                    f"{cached.dependent_count} dependents) and name resembles a known package"
+                    f"{cached.dependent_count} dependents{_of(cached)}) and name resembles a known package"
                 ),
             )
 

@@ -2449,7 +2449,8 @@ class SandboxRunner:
                     version = await self._latest_version(ecosystem, name)
                     if not version:
                         self._console.print(
-                            f"[dim]Cooldown skipped for {name} (unpinned — version unknown until install)[/dim]"
+                            f"Cooldown skipped for {name} (unpinned — version unknown until install)",
+                            style="dim", markup=False,
                         )
                         continue
 
@@ -2548,13 +2549,16 @@ class SandboxRunner:
                     blocked.extend(d for d, _clear in prompted)
 
         for d in warned:
-            self._console.print(f"[yellow]  {d.package.name}=={d.package.version}: {d.reason}[/yellow]")
+            self._console.print(f"  {d.package.name}=={d.package.version}: {d.reason}", style="yellow", markup=False)
 
         if blocked:
             for d in blocked:
-                self._console.print(f"[red]✗ {d.package.name}=={d.package.version}: {d.reason}[/red]")
+                self._console.print(f"✗ {d.package.name}=={d.package.version}: {d.reason}", style="red", markup=False)
                 eco_flag = f" --ecosystem {d.package.ecosystem}" if d.package.ecosystem.lower() != "pypi" else ""
-                self._console.print(f"[dim]  To pre-clear: package-alert cooldown allow {d.package.name} {d.package.version}{eco_flag}[/dim]")
+                self._console.print(
+                    f"  To pre-clear: package-alert cooldown allow {d.package.name} {d.package.version}{eco_flag}",
+                    style="dim", markup=False,
+                )
             return False
 
         return pending_clears
