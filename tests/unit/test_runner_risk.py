@@ -3678,3 +3678,53 @@ async def test_lockfile_gate_does_not_score_a_package_from_outside_the_public_re
     ):
         ok = await r._risk_check_lockfiles(Path("/tmp"))
     assert ok is True and scored == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("action", ["warn", "block"])
+async def test_cooldown_lines_print_package_text_literally(action):
+    """A version or reason holding Rich markup is printed as written, not read as markup."""
+    import io
+    import time as _time
+
+    from rich.console import Console
+
+    cfg = AppConfig()
+    cfg.sandbox.cooldown.on_new_low_risk = action
+    cfg.sandbox.cooldown.non_interactive_escalation = action
+    with patch("packagealert.sandbox.runner.build_backend"):
+        r = SandboxRunner(cfg)
+    out = io.StringIO()
+    r._console = Console(file=out, width=500)
+    lang = MagicMock()
+    lang.publication_date_url.return_value = "https://pypi.org/pypi/brandnew/json"
+    with (
+        _db_patch(),
+        patch("packagealert.sandbox.runner.lang_registry.for_ecosystem", return_value=lang),
+        patch("packagealert.sandbox.runner.get_publication_date", new_callable=AsyncMock, return_value=_time.time()),
+        patch("packagealert.sandbox.runner.get_cooldown_cleared_at", new_callable=AsyncMock, return_value=None),
+        patch("packagealert.sandbox.runner.sys.stdin.isatty", return_value=False),
+    ):
+        await r._cooldown_decide([("pypi", "brandnew", "1.0[/red][bold]")])
+    text = out.getvalue()
+    assert "brandnew==1.0[/red][bold]" in text
+    if action == "block":
+        assert "cooldown allow brandnew 1.0[/red][bold]" in text
+
+
+@pytest.mark.asyncio
+async def test_cooldown_skip_line_prints_the_name_literally():
+    import io
+
+    from rich.console import Console
+
+    with patch("packagealert.sandbox.runner.build_backend"):
+        r = SandboxRunner(AppConfig())
+    out = io.StringIO()
+    r._console = Console(file=out, width=500)
+    with (
+        _db_patch(),
+        patch.object(SandboxRunner, "_latest_version", new_callable=AsyncMock, return_value=None),
+    ):
+        await r._cooldown_decide([("pypi", "brand[/red]new", None)])
+    assert "Cooldown skipped for brand[/red]new" in out.getvalue()

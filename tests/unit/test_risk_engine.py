@@ -1504,3 +1504,235 @@ async def test_local_only_scoring_runs_source_heuristics_and_nothing_that_looks_
                          project_path=None, timestamp=datetime.now(UTC))
     report = await engine.analyze(event, [tmp_path], local_only=True)
     assert report.score == 25 and [s.name for s in report.signals] == ["install_script"]
+
+
+# ---------------------------------------------------------------------------
+# A lookalike name with few dependents counted: the name-based readings take the dependents
+# of its most-used recent release line when those are more; heuristic damping keeps the
+# release's own count.
+# ---------------------------------------------------------------------------
+
+
+def _engine_with_lines(cfg, popularity, earlier):
+    engine = _engine_with_pop(cfg, popularity)
+    assert engine._pop_client is not None
+    engine._pop_client.line_dependents = AsyncMock(return_value=earlier)  # type: ignore[method-assign]
+    return engine
+
+
+@pytest.mark.asyncio
+async def test_an_uncounted_default_is_reduced_by_the_earlier_releases_adoption(event, cfg):
+    engine = _engine_with_lines(
+        cfg, PackagePopularity(version_count=62, dependent_count=0), (47469, "3.7.1"))
+    with (
+        patch.object(engine, "_run_heuristics", new_callable=AsyncMock, return_value=[]),
+        patch.object(engine._typosquat, "analyze", new_callable=AsyncMock,
+                     return_value=_typo_result(score=15, distance=2, match="safe-buffer")),
+    ):
+        report = await engine.analyze(event, package_dirs=[])
+    typo = next(s for s in report.signals if s.name == "typosquat")
+    assert typo.score < 15
+    assert "47469 dependents of 3.7.1" in typo.reason
+
+
+@pytest.mark.asyncio
+async def test_a_counted_release_with_few_dependents_is_reduced_by_its_lines_adoption(event, cfg):
+    # deps.dev's default is a counted pre-release with 329 dependents, while 0.28.1 has 88842.
+    engine = _engine_with_lines(cfg, PackagePopularity(version_count=62, dependent_count=329), (88842, "0.28.1"))
+    with (
+        patch.object(engine, "_run_heuristics", new_callable=AsyncMock, return_value=[]),
+        patch.object(engine._typosquat, "analyze", new_callable=AsyncMock,
+                     return_value=_typo_result(score=15, distance=1, match="httpx2")),
+    ):
+        report = await engine.analyze(event, package_dirs=[])
+    typo = next(s for s in report.signals if s.name == "typosquat")
+    assert typo.score < 15
+    assert "88842 dependents of 0.28.1" in typo.reason
+
+
+@pytest.mark.asyncio
+async def test_a_saturated_release_does_not_ask_about_other_releases(event, cfg):
+    engine = _engine_with_lines(cfg, PackagePopularity(version_count=62, dependent_count=1000), (47469, "3.7.1"))
+    with (
+        patch.object(engine, "_run_heuristics", new_callable=AsyncMock, return_value=[]),
+        patch.object(engine._typosquat, "analyze", new_callable=AsyncMock, return_value=_typo_result()),
+    ):
+        await engine.analyze(event, package_dirs=[])
+    engine._pop_client.line_dependents.assert_not_awaited()  # type: ignore[union-attr]
+
+
+@pytest.mark.asyncio
+async def test_earlier_releases_are_not_asked_about_for_a_name_resembling_nothing(event, cfg):
+    from packagealert.heuristics.typosquat import TyposquatResult
+
+    engine = _engine_with_lines(
+        cfg, PackagePopularity(version_count=3, dependent_count=0), (47469, "3.7.1"))
+    with (
+        patch.object(engine, "_run_heuristics", new_callable=AsyncMock, return_value=[]),
+        patch.object(engine._typosquat, "analyze", new_callable=AsyncMock,
+                     return_value=TyposquatResult(is_typosquat=False, closest_match=None, distance=None, score=0)),
+    ):
+        report = await engine.analyze(event, package_dirs=[])
+    engine._pop_client.line_dependents.assert_not_awaited()  # type: ignore[union-attr]
+    # The release's own adoption still reads as very low.
+    assert any(s.name == "low_popularity" for s in report.signals)
+
+
+@pytest.mark.asyncio
+async def test_the_earlier_adoption_also_clears_low_popularity(event, cfg):
+    engine = _engine_with_lines(
+        cfg, PackagePopularity(version_count=4, dependent_count=0), (1306, "2.0.0"))
+    with (
+        patch.object(engine, "_run_heuristics", new_callable=AsyncMock, return_value=[]),
+        patch.object(engine._typosquat, "analyze", new_callable=AsyncMock,
+                     return_value=_typo_result(score=20, distance=1, match="pngjs")),
+    ):
+        report = await engine.analyze(event, package_dirs=[])
+    # Four releases is low (under _LOW_VERSION_COUNT), but the dependents are not.
+    assert not any(s.name == "low_popularity" for s in report.signals)
+
+
+@pytest.mark.asyncio
+async def test_the_low_popularity_note_names_the_release_its_count_is_of(event, cfg):
+    engine = _engine_with_lines(
+        cfg, PackagePopularity(version_count=3, dependent_count=0), (7, "0.9.0"))
+    with (
+        patch.object(engine, "_run_heuristics", new_callable=AsyncMock, return_value=[]),
+        patch.object(engine._typosquat, "analyze", new_callable=AsyncMock, return_value=_typo_result(score=20)),
+    ):
+        report = await engine.analyze(event, package_dirs=[])
+    low = next(s for s in report.signals if s.name == "low_popularity")
+    assert "7 dependents of 0.9.0" in low.reason
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("earlier", [(True, "0.9.0"), ("7", "0.9.0"), (0, None)])
+async def test_an_earlier_count_that_is_not_a_positive_integer_is_not_used(event, cfg, earlier):
+    engine = _engine_with_lines(
+        cfg, PackagePopularity(version_count=3, dependent_count=0), earlier)
+    with (
+        patch.object(engine, "_run_heuristics", new_callable=AsyncMock, return_value=[]),
+        patch.object(engine._typosquat, "analyze", new_callable=AsyncMock, return_value=_typo_result(score=20)),
+    ):
+        report = await engine.analyze(event, package_dirs=[])
+    low = next(s for s in report.signals if s.name == "low_popularity")
+    assert "(3 versions, 0 dependents)" in low.reason
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("earlier", [(0, None), (3, "1.0.0"), RuntimeError("deps.dev down"), ("5000", "1.0.0"),
+                                     (True, "1.0.0")])
+async def test_no_usable_earlier_adoption_keeps_the_full_score(event, cfg, earlier):
+    engine = _engine_with_pop(cfg, PackagePopularity(version_count=62, dependent_count=0))
+    assert engine._pop_client is not None
+    engine._pop_client.line_dependents = AsyncMock(  # type: ignore[method-assign]
+        side_effect=earlier if isinstance(earlier, Exception) else None,
+        return_value=None if isinstance(earlier, Exception) else earlier)
+    with (
+        patch.object(engine, "_run_heuristics", new_callable=AsyncMock, return_value=[]),
+        patch.object(engine._typosquat, "analyze", new_callable=AsyncMock, return_value=_typo_result(score=20)),
+    ):
+        report = await engine.analyze(event, package_dirs=[])
+    typo = next(s for s in report.signals if s.name == "typosquat")
+    assert typo.score == 20
+    assert " of " not in typo.reason
+
+
+@pytest.mark.asyncio
+async def test_a_fresh_release_is_damped_by_its_own_adoption_not_its_predecessors(event, cfg):
+    """A malicious new release of an established package (png-js-shaped: 6 versions, the
+    newest uncounted, 2.0.0 with 1306 dependents) keeps its heuristic signals nearly whole:
+    the earlier releases' adoption excuses the name, not the code."""
+    engine = _engine_with_lines(
+        cfg, PackagePopularity(version_count=6, dependent_count=0), (1306, "2.0.0"))
+    payload = [RiskSignal(name="install_script", score=20, reason="postinstall"),
+               RiskSignal(name="curl_in_script", score=15, reason="curl | sh")]
+    with (
+        patch.object(engine, "_run_heuristics", new_callable=AsyncMock, return_value=payload),
+        patch.object(engine._typosquat, "analyze", new_callable=AsyncMock,
+                     return_value=_typo_result(score=20, distance=1, match="pngjs")),
+    ):
+        report = await engine.analyze(event, package_dirs=[])
+    assert report.damping is not None
+    # The version-count proxy (6 of 50), as for any release deps.dev has not counted.
+    assert report.damping.popularity_factor == pytest.approx(1 - (6 / cfg.high_version_count) * (1 - cfg.popularity_floor))
+
+
+@pytest.mark.asyncio
+async def test_an_uncounted_newest_release_does_not_prompt_at_pre_flight(cfg, tmp_path):
+    """eta-shaped (distance 1 from etag), with 4.6.0's count as deps.dev reported it on
+    2026-12-10, through the real client and cache: the newest release has no dependents
+    counted yet, 4.6.0 has 843. The reduced score is below the pre-flight gate, so pa run
+    warns rather than prompting."""
+    import httpx
+    import respx
+
+    from packagealert.config import PreflightRiskConfig
+    from packagealert.languages.base import PackageSpec
+    from packagealert.osv.popularity import PopularityClient
+    from packagealert.sandbox.preflight_risk import decide_risk
+    from packagealert.sandbox.runner import _reconcile_typo
+
+    base = "https://api.deps.dev/v3alpha/systems/NPM/packages/eta"
+    versions = [{"versionKey": {"version": f"3.{i}.0"}, "publishedAt": f"2024-{i + 1:02d}-01T00:00:00Z"}
+                for i in range(12)]
+    versions += [{"versionKey": {"version": f"4.{i}.0"}, "publishedAt": f"2026-{i + 1:02d}-01T00:00:00Z"}
+                 for i in range(7)]
+    versions.append({"versionKey": {"version": "4.6.1"}, "publishedAt": "2026-12-01T00:00:00Z", "isDefault": True})
+    event = PackageEvent(ecosystem="npm", package_name="eta", version="4.6.1", source="process",
+                         manager="npm", project_path=None, timestamp=datetime.now(UTC))
+    db = await open_db(tmp_path / "pa.db", enabled_plugins=set())
+    client = PopularityClient({"npm": "NPM"})
+    try:
+        engine = RiskEngine(cfg, pop_client=client, pop_cache=PopularityCache(db))
+        typo = _typo_result(score=20, distance=1, match="etag")
+        with respx.mock:
+            respx.get(base).mock(return_value=httpx.Response(200, json={"versions": versions}))
+            respx.get(f"{base}/versions/4.6.1:dependents").mock(return_value=httpx.Response(404))
+            respx.get(url__regex=rf"{base}/versions/4\.[0-5]\.0:dependents").mock(
+                return_value=httpx.Response(200, json={"dependentCount": 0}))
+            respx.get(f"{base}/versions/4.6.0:dependents").mock(
+                return_value=httpx.Response(200, json={"dependentCount": 843}))
+            with (
+                patch.object(engine, "_run_heuristics", new_callable=AsyncMock, return_value=[]),
+                patch.object(engine._typosquat, "analyze", new_callable=AsyncMock, return_value=typo),
+            ):
+                report = await engine.analyze(event, package_dirs=[])
+    finally:
+        await client.aclose()
+        await db.close()
+    signal = next(s for s in report.signals if s.name == "typosquat")
+    assert "843 dependents of 4.6.0" in signal.reason
+    preflight = PreflightRiskConfig()
+    assert signal.score < preflight.typosquat_min_score
+    decision = decide_risk(PackageSpec(name="eta", version="4.6.1", ecosystem="npm"), report=report,
+                           typo=_reconcile_typo(typo, report), cfg=preflight, is_tty=True)
+    assert decision.action == "warn"
+
+
+@pytest.mark.asyncio
+async def test_an_equal_earlier_count_does_not_replace_the_releases_own(event, cfg):
+    # An earlier release counted as many as the installed one: the note keeps the release's own.
+    engine = _engine_with_lines(
+        cfg, PackagePopularity(version_count=62, dependent_count=600), (600, "0.9.0"))
+    with (
+        patch.object(engine, "_run_heuristics", new_callable=AsyncMock, return_value=[]),
+        patch.object(engine._typosquat, "analyze", new_callable=AsyncMock, return_value=_typo_result(score=20)),
+    ):
+        report = await engine.analyze(event, package_dirs=[])
+    typo = next(s for s in report.signals if s.name == "typosquat")
+    assert "600 dependents)" in typo.reason
+
+
+@pytest.mark.asyncio
+async def test_a_lower_earlier_count_does_not_replace_the_releases_own(event, cfg):
+    # The installed release's own count (600) beats an earlier release's 30.
+    engine = _engine_with_lines(
+        cfg, PackagePopularity(version_count=62, dependent_count=600), (30, "0.9.0"))
+    with (
+        patch.object(engine, "_run_heuristics", new_callable=AsyncMock, return_value=[]),
+        patch.object(engine._typosquat, "analyze", new_callable=AsyncMock, return_value=_typo_result(score=20)),
+    ):
+        report = await engine.analyze(event, package_dirs=[])
+    typo = next(s for s in report.signals if s.name == "typosquat")
+    assert "600 dependents)" in typo.reason

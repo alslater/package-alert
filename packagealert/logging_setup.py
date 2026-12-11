@@ -46,5 +46,6 @@ def configure_logging(cfg: LogConfig, *, verbose: bool = True) -> None:
     )
 
     # Third-party loggers that are very noisy at DEBUG; cap them at WARNING.
-    for name in ("watchdog.observers.inotify_buffer", "watchdog.observers.inotify", "aiosqlite", "httpcore", "httpx"):
+    for name in ("watchdog.observers.inotify_buffer", "watchdog.observers.inotify", "aiosqlite", "httpcore", "httpx",
+                 "nodesemver"):
         logging.getLogger(name).setLevel(logging.WARNING)
