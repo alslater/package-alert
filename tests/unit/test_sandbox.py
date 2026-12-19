@@ -10448,6 +10448,53 @@ def test_an_unverifiable_manifest_on_one_copy_still_flags_the_package(tmp_path, 
         assert asyncio.run(runner._post_scan_risk(packages, non_public={("npm", "x", "1.0.0", priv_root)})) is False
 
 
+def test_risk_gate_shows_status_line_with_package_count(monkeypatch):
+    """The risk gate shows progress while scoring, like the pre-flight check."""
+    import asyncio
+    from types import SimpleNamespace
+
+    events: list[tuple[str, str]] = []
+
+    class _Status:
+        def __init__(self, message):
+            self.message = message
+
+        def start(self):
+            events.append(("start", self.message))
+
+        def stop(self):
+            events.append(("stop", self.message))
+
+    class _Console:
+        def status(self, message):
+            return _Status(message)
+
+        def print(self, *args, **kwargs):
+            pass
+
+    runner = _make_runner()
+    runner._console = _Console()
+    runner._cfg.sandbox.preflight_risk.enabled = True
+    runner._cfg.heuristics.enabled = True
+
+    async def resources():
+        return SimpleNamespace(engine=object(), detector=None, pop_client=None)
+
+    async def fake_score(engine, keys, **kw):
+        return SimpleNamespace(reports={})
+
+    monkeypatch.setattr(runner, "_resolve_query_packages",
+                        lambda ctx, **kw: ([("pypi", "requests", "2.0.0")], None, "1 explicit package(s)"))
+    monkeypatch.setattr(runner, "_open_gate_resources", resources)
+    monkeypatch.setattr(runner, "_close_gate_resources", lambda res: _async_value(None))
+    with unittest.mock.patch("packagealert.scoring.score_packages", fake_score):
+        scores = asyncio.run(runner._risk_check(SimpleNamespace(parsed=object())))
+
+    assert scores == {}
+    assert events[0] == ("start", "[dim]Risk gate: checking 1 packages (1 explicit package(s))...[/dim]")
+    assert events[-1][0] == "stop"
+
+
 class TestLockfileInstallWithAmbiguousPackage:
     def test_lockfile_is_scanned_alongside_a_package(self, tmp_path, monkeypatch):
         """`pnpm install --prod false`: pnpm 8-11 install the lock file, pnpm 12 also a

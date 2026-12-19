@@ -1907,7 +1907,8 @@ async def test_lock_only_apply_reports_and_exits_0(tmp_path, capsys):
     out = json.loads(capsys.readouterr().out)
     assert code == 0 and ap.await_count == 1 and sync.await_count == 0
     assert out["apply"] == {"mode": "lock-only", "applied": True, "reason": None, "written": ["uv.lock"],
-                            "backup": "/b/1", "synced": None, "sync_command": None, "remaining": [],
+                            "backup": "/b/1", "synced": None, "sync_command": None,
+                            "sync_failure": None, "sync_error": None, "remaining": [],
                             "changes": [{"package": "urllib3", "before": ["2.7.0"], "after": ["2.8.0"]}]}
 
 
@@ -2098,7 +2099,7 @@ async def test_failed_sync_prints_the_command(tmp_path, capsys):
     with patch("packagealert.remediate.apply.apply_plan", AsyncMock(return_value=_APPLIED)), \
             patch("packagealert.sandbox.runner.SandboxRunner.run", AsyncMock(return_value=1)):
         await _run(tmp_path, LOCK, fmt="text", apply=ApplyOptions("sync", yes=True, interactive=False))
-    assert "run: uv sync --locked" in capsys.readouterr().out
+    assert "pa run uv sync --locked" in capsys.readouterr().out
 
 
 async def test_failed_sync_says_the_environment_was_not_synced(tmp_path, capsys):
@@ -2108,6 +2109,9 @@ async def test_failed_sync_says_the_environment_was_not_synced(tmp_path, capsys)
     out = capsys.readouterr().out
     assert "Applied (lock, then the environment):" in out
     assert "The environment was not synced" in out and "The environment was synced" not in out
+    assert "exited with status 1" in out
+    assert "uv.lock were updated" in out and "originals are in /b/1" in out
+    assert "pa run uv sync --locked" in out
 
 
 @pytest.mark.parametrize("args", [
@@ -2206,8 +2210,9 @@ async def test_a_sync_that_raises_keeps_the_report_and_exits_1(tmp_path, capsys,
     out = capsys.readouterr().out
     assert code == 1
     written, backup, not_synced = (out.index("uv.lock updated"), out.index("Originals saved in /b/1"),
-                                   out.index("The environment was not synced; run: uv sync --locked"))
+                                   out.index("The environment was not synced: the sync failed: bwrap died"))
     assert written < backup < not_synced
+    assert "pa run uv sync --locked" in out
     assert "bwrap died" in caplog.text
 
 
@@ -2218,6 +2223,8 @@ async def test_a_sync_that_raises_is_not_synced_in_json(tmp_path, capsys):
     out = json.loads(capsys.readouterr().out)
     assert code == 1 and out["apply"]["synced"] is False
     assert out["apply"]["sync_command"] == ["uv", "sync", "--locked"]
+    assert out["apply"]["sync_failure"] == "error"
+    assert out["apply"]["sync_error"] == "x"
 
 
 @pytest.mark.parametrize("interrupt", [KeyboardInterrupt, asyncio.CancelledError])
@@ -2231,13 +2238,31 @@ async def test_an_interrupted_sync_still_prints_the_json_then_stops(tmp_path, ca
     assert out["apply"]["written"] == ["uv.lock"]
 
 
+async def test_sync_refused_by_a_gate_says_so(tmp_path, capsys):
+    async def run(_self, argv, **kw):
+        _self.last_refusal = "risk gate"
+        return 1
+
+    with patch("packagealert.remediate.apply.apply_plan", AsyncMock(return_value=_APPLIED)), \
+            patch("packagealert.sandbox.runner.SandboxRunner.run", run):
+        code = await _run(tmp_path, LOCK, fmt="text", apply=ApplyOptions("sync", yes=True, interactive=False))
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "The environment was not synced: refused by a gate (risk gate)" in out
+    assert "uv.lock were updated" in out and "originals are in /b/1" in out
+    assert "pa run uv sync --locked" in out
+
+
 async def test_an_interrupted_text_sync_prints_the_report_then_stops(tmp_path, capsys):
     with patch("packagealert.remediate.apply.apply_plan", AsyncMock(return_value=_APPLIED)), \
             patch("packagealert.sandbox.runner.SandboxRunner.run", AsyncMock(side_effect=KeyboardInterrupt())), \
             pytest.raises(KeyboardInterrupt):
         await _run(tmp_path, LOCK, fmt="text", apply=ApplyOptions("sync", yes=True, interactive=False))
     out = capsys.readouterr().out
-    assert "uv.lock updated" in out and "The environment was not synced; run: uv sync --locked" in out
+    assert "uv.lock updated" in out
+    assert "The environment was not synced: the sync was interrupted" in out
+    assert "pa run uv sync --locked" in out
+    assert "originals are in /b/1" in out
 
 
 async def test_an_adapter_that_cannot_apply_is_refused_without_asking(tmp_path, capsys, monkeypatch):
