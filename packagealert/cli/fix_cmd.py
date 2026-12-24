@@ -9,6 +9,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 from contextvars import ContextVar
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -576,7 +577,8 @@ async def _apply(opts: ApplyOptions, adapter, lockfile: Path, plan: FixPlan, run
     from packagealert.remediate import apply as apply_module
 
     outcome: dict = {"mode": opts.mode, "applied": False, "reason": None, "written": [], "backup": None,
-                     "changes": [], "synced": None, "sync_command": None, "remaining": []}
+                     "changes": [], "synced": None, "sync_command": None, "sync_failure": None,
+                     "sync_error": None, "remaining": []}
     reason = None
     # What could not be checked comes first: an empty plan after an OSV outage, or
     # after every fix was held for want of verification, is not a clean project.
@@ -621,34 +623,35 @@ async def _apply(opts: ApplyOptions, adapter, lockfile: Path, plan: FixPlan, run
         on_written(outcome)
     interrupted = None
     if opts.mode == "sync":
-        outcome["synced"], outcome["sync_command"], interrupted = await _sync(
+        (outcome["synced"], outcome["sync_command"], interrupted,
+         outcome["sync_failure"], outcome["sync_error"]) = await _sync(
             adapter, lockfile.parent, plan, runner, settings, selection, pause, json_output=json_output)
     return outcome, interrupted
 
 
 async def _sync(adapter, project_dir: Path, plan: FixPlan, runner, settings, selection, pause, *,
-                json_output: bool) -> tuple[bool, list[str] | None, BaseException | None]:
+                json_output: bool) -> tuple[bool, list[str] | None, BaseException | None, str | None, str | None]:
     """Run the adapter's sync command through pa run's sandbox path, from *project_dir*.
 
     Returns whether it succeeded, the command (None when the adapter gave no
-    usable one), and the KeyboardInterrupt or CancelledError that stopped it.
-    An exception or interruption while it runs counts as a failed sync."""
+    usable one), the KeyboardInterrupt or CancelledError that stopped it, and a
+    failure category/detail ("interrupted", "exit", "gate" or "error")."""
     from packagealert.cli import app as app_module
     from packagealert.sandbox.runner import _try_parse
 
     try:
         argv = adapter.sync_argv(plan, selection.flags)
-    except Exception:  # noqa: BLE001 - an adapter bug must not become a traceback
+    except Exception as exc:  # noqa: BLE001 - an adapter bug must not become a traceback
         app_module.log.warning("The %s adapter failed to build its sync command", adapter.name, exc_info=True)
-        return False, None, None
+        return False, None, None, "error", f"{adapter.name} adapter failed to build its sync command: {exc}"
     if not (isinstance(argv, list) and argv and all(isinstance(a, str) for a in argv)):
         app_module.log.warning("The %s adapter returned an unusable sync command: %r", adapter.name, argv)
-        return False, None, None
+        return False, None, None, "error", f"{adapter.name} adapter returned an unusable sync command: {argv!r}"
     if _try_parse(argv) is None:
         # An unparsed command would make run() exec it directly, unsandboxed.
         app_module.log.warning("The sync command %s is not recognised as an install; not running it",
                                shlex.join(argv))
-        return False, argv, None
+        return False, argv, None, "error", f"the sync command {shlex.join(argv)} is not recognised as an install"
     try:
         with pause(), contextlib.chdir(project_dir), \
                 (_stdout_to_stderr() if json_output else contextlib.nullcontext()):
@@ -656,11 +659,29 @@ async def _sync(adapter, project_dir: Path, plan: FixPlan, runner, settings, sel
                                     flags=settings.flags)
     except (KeyboardInterrupt, asyncio.CancelledError) as exc:
         app_module.log.warning("The sync command %s was interrupted", shlex.join(argv))
-        return False, argv, exc
-    except Exception:  # noqa: BLE001 - the files are written; report the failed sync, not a traceback
+        return False, argv, exc, "interrupted", None
+    except Exception as exc:  # noqa: BLE001 - the files are written; report the failed sync, not a traceback
         app_module.log.warning("The sync command %s failed", shlex.join(argv), exc_info=True)
-        return False, argv, None
-    return code == 0, argv, None
+        return False, argv, None, "error", str(exc) or type(exc).__name__
+    if code == 0:
+        return True, argv, None, None, None
+    refusal = getattr(runner, "last_refusal", None)
+    if refusal:
+        return False, argv, None, "gate", str(refusal)
+    return False, argv, None, "exit", str(code)
+
+
+def _sync_suggestion(command: list[str]) -> str:
+    """Suggest `pa run <command>`, or the bare command only when argv[0] is a pa shim."""
+    bare = shlex.join(command)
+    exe = shutil.which(command[0])
+    if exe:
+        try:
+            if "# __pa_shim__" in Path(exe).read_text(errors="replace"):
+                return bare
+        except OSError:
+            pass
+    return f"pa run {bare}"
 
 
 def _print_written(out, outcome: dict, label: str | None = None) -> None:
@@ -685,8 +706,28 @@ def _print_apply_end(out, outcome: dict) -> None:
         out.print("  ✓ The environment was synced", style="green", markup=False)
     elif outcome["synced"] is False:
         command = outcome["sync_command"]
-        hint = f"run: {shlex.join(command)}" if command else "run the project's sync command"
-        out.print(f"  The environment was not synced; {hint}", style="yellow", markup=False)
+        failure = outcome.get("sync_failure")
+        detail = outcome.get("sync_error")
+        if failure == "interrupted":
+            why = "the sync was interrupted"
+        elif failure == "gate":
+            why = f"refused by a gate ({detail})" if detail else "refused by a gate"
+        elif failure == "exit":
+            why = f"the sync command exited with status {detail}"
+        elif failure == "error":
+            why = f"the sync failed: {detail}" if detail else "the sync failed"
+        else:
+            why = "the sync did not complete"
+        written = ", ".join(outcome.get("written") or []) or "the lock and manifest"
+        backup = outcome.get("backup")
+        originals = f"originals are in {backup}" if backup else "no backup was saved"
+        out.print(f"  The environment was not synced: {why}.", style="yellow", markup=False)
+        out.print(f"  {written} were updated; the environment was not synced; {originals}.",
+                  style="yellow", markup=False)
+        if command:
+            out.print(f"  Run: {_sync_suggestion(command)}", style="yellow", markup=False)
+        else:
+            out.print("  Run the project's sync command.", style="yellow", markup=False)
     if outcome["remaining"]:
         out.print(f"Left for another run: {', '.join(outcome['remaining'])}. Run pa fix --apply again.",
                   markup=False)

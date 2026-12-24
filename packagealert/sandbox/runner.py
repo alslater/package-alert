@@ -343,10 +343,15 @@ class SandboxRunner:
         # Each unpinned package's latest version, looked up once per runner and shared by
         # the cooldown gate and the OSV pre-flight: (ecosystem, name) -> version or None.
         self._latest_versions: dict[tuple[str, str], str | None] = {}
+        # Reason the last run refused the command before executing it (a gate or
+        # command check), or None. pa fix uses this to tell a refusal apart from
+        # a sync command that ran and exited non-zero.
+        self.last_refusal: str | None = None
         lang_registry.load()
         self._backend: SandboxBackend = build_backend(cfg.sandbox)
 
     async def run(self, argv: list[str], *, allow_network: bool = True, extra_env: list[str] | None = None, flags: dict[str, frozenset[str]] | None = None, allow_external_lockfiles: bool = False, no_change: bool = False) -> int:
+        self.last_refusal = None
         # Whole-directory backups made for this run (SandboxTargets.backup_dirs): removed when it
         # ends, unless one could not be put back.
         state = _RunState()
@@ -474,6 +479,7 @@ class SandboxRunner:
 
         if parsed.refusal:
             # Fail closed: pre-flight cannot check what it cannot name.
+            self.last_refusal = f"pre-flight check: {parsed.refusal}"
             self._console.print(f"✗ Blocked — {parsed.refusal}.", style="bold red", markup=False)
             return 1
         try:
@@ -481,12 +487,14 @@ class SandboxRunner:
         except InvalidInvocationDirectory as exc:
             # Fail closed: without the directory the command names, neither
             # pre-flight nor the sandbox can be pointed at the right project.
+            self.last_refusal = f"pre-flight check: {exc}"
             self._console.print(
                 f"✗ Blocked — a directory option in this command cannot be resolved ({exc}).",
                 style="bold red", markup=False,
             )
             return 1
         if script_refusal := _requirement_file_format_refusal(ctx):
+            self.last_refusal = f"pre-flight check: {script_refusal}"
             self._console.print(f"✗ Blocked — {script_refusal}.", style="bold red", markup=False)
             return 1
 
@@ -538,6 +546,7 @@ class SandboxRunner:
                 ctx, res=gate_res, allow_external_lockfiles=allow_external_lockfiles
             )
             if risk_result is False:
+                self.last_refusal = self.last_refusal or "risk gate"
                 return 1
             risk_scores: dict[tuple[str, str], int] = risk_result  # type: ignore[assignment]
 
@@ -548,12 +557,14 @@ class SandboxRunner:
                 allow_external_lockfiles=allow_external_lockfiles,
             )
             if cooldown_result is False:
+                self.last_refusal = "cooldown gate"
                 return 1
         finally:
             await self._close_gate_resources(gate_res)
         pending_clears: list[tuple[str, str, str]] = cooldown_result  # type: ignore[assignment]
 
         if not await self._preflight(ctx, allow_external_lockfiles=allow_external_lockfiles):
+            self.last_refusal = "pre-flight gate"
             return 1
 
         if is_global:
@@ -1963,6 +1974,7 @@ class SandboxRunner:
             ctx, allow_external_lockfiles=allow_external_lockfiles
         )
         if blocked_reason is not None:
+            self.last_refusal = "lock-file containment gate"
             self._console.print(
                 f"✗ Lock file {blocked_reason} resolves outside the project directory "
                 f"— refusing risk scan. Pass --allow-external-lockfiles to override.",
@@ -1999,6 +2011,11 @@ class SandboxRunner:
         # once that outcome is already fixed, matching _cooldown_check.
         already_blocked = False
 
+        source_note = f" ({_source})" if _source else ""
+        status = self._console.status(
+            f"[dim]Risk gate: checking {len(queries)} packages{source_note}...[/dim]"
+        )
+        status.start()
         try:
             # Scored concurrently (bounded by score_packages' own semaphore) rather
             # than one engine.analyze() await per package in sequence: each call can
@@ -2064,6 +2081,7 @@ class SandboxRunner:
                         blocked.append(decision)
                         already_blocked = True
         finally:
+            status.stop()
             if owned:
                 await self._close_gate_resources(res)
 
@@ -2073,6 +2091,7 @@ class SandboxRunner:
             )
 
         if blocked:
+            self.last_refusal = "risk gate"
             for d in blocked:
                 self._console.print(
                     f"✗ {_spec_label(d.package)}: {d.reason}", style="red", markup=False
@@ -2131,6 +2150,7 @@ class SandboxRunner:
                     style="bold red",
                     markup=False,
                 )
+                self.last_refusal = "lock-file containment gate"
                 log.warning(
                     "Lock file resolves outside project root, refusing risk scan: %s",
                     cwd / offender,
@@ -2157,6 +2177,10 @@ class SandboxRunner:
             return True
 
         decisions: list = []
+        status = self._console.status(
+            f"[dim]Risk gate: checking {len(pinned)} packages...[/dim]"
+        )
+        status.start()
         try:
             keys = [(p.ecosystem.lower(), p.name, p.version) for p in pinned]
             outcome = await score_packages(res.engine, keys)
@@ -2177,6 +2201,7 @@ class SandboxRunner:
                     )
                 )
         finally:
+            status.stop()
             await self._close_gate_resources(res)
 
         flagged = [d for d in decisions if d.action != "allow"]
@@ -2210,6 +2235,7 @@ class SandboxRunner:
         )
 
         if blocking:
+            self.last_refusal = "risk gate"
             # markup=False: the config path contains brackets Rich would eat.
             self._console.print(
                 "  Risk gating is configured in [sandbox.preflight_risk].",
